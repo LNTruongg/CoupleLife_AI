@@ -48,7 +48,8 @@
 | **NAT Gateway** | 1 NAT Gateway (Public 1a) + Egress | $0.059 / giờ * 730h + $0.30 data | **$43.37** |
 | **Application Load Balancer** | 1 ALB (Public 1a, 1b) + 1 LCU | $0.0252 / giờ * 730h + $5.84 LCU | **$24.24** |
 | **RDS PostgreSQL** | `db.t3.micro` Single-AZ + 20 GB gp3 | $0.024 / giờ * 730h + $2.76 storage | **$18.09** |
-| **Public IPv4** | 1 Elastic IP cho NAT Gateway | $0.005 / giờ * 730 giờ | **$3.65** |
+| **Public IPv4 (NAT GW)** | 1 Elastic IP cho NAT Gateway | $0.005 / giờ * 730 giờ | **$3.65** |
+| **Public IPv4 (ALB)** | 2 Public IPs cho ALB Nodes (Dual-AZ) | 2 * $0.005 / giờ * 730 giờ | **$7.30** |
 | **Amazon ECR** | 2 Repositories (Backend + AI) ~5 GB | $0.10 / GB-tháng | **$0.50** |
 | **Amazon S3** | Static Bucket lưu Frontend SPA (~15 MB) | $0.025 / GB-tháng | **$0.05** |
 | **Amazon CloudFront** | CDN phân phối toàn cầu có OAC | Free Tier (1 TB data / tháng) | **$0.00** |
@@ -57,7 +58,7 @@
 | **Secrets Manager** | 2 Secrets (Backend & AI Service) | 2 * $0.40 / secret / tháng | **$0.85** |
 | **CloudWatch & Logs** | 14 days log retention + 2 Alarms | Metrics & Logs | **$1.50** |
 | **Data Transfer** | Lưu lượng dữ liệu mạng nội bộ & Internet | ~$1.00 | **$1.00** |
-| **TỔNG CHI PHÍ DỰ KIẾN (30 NGÀY)** | | | **~$123.87 USD** |
+| **TỔNG CHI PHÍ DỰ KIẾN (30 NGÀY)** | | | **~$131.17 USD** |
 
 *(Tương đương khoảng 3.100.000 VNĐ theo tỷ giá 1 USD = 25.000 VNĐ)*
 

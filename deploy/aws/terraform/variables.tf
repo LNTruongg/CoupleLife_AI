@@ -99,3 +99,24 @@ variable "domain_name" {
   description = "Custom domain name (optional, leaves blank to use CloudFront/ALB default domains)"
   default     = ""
 }
+
+
+variable "cloudflare_account_id" {
+  type        = string
+  description = "Cloudflare Account ID for Workers AI"
+  default     = "YOUR_CLOUDFLARE_ACCOUNT_ID"
+}
+
+variable "cloudflare_api_token" {
+  type        = string
+  description = "Cloudflare API Token for Workers AI inference"
+  sensitive   = true
+  default     = ""
+}
+
+variable "groq_api_key" {
+  type        = string
+  description = "Groq API Key for LLM model inference"
+  sensitive   = true
+  default     = ""
+}

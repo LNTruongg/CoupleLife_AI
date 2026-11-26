@@ -56,10 +56,10 @@ resource "aws_secretsmanager_secret_version" "ai" {
     EMBED_PROVIDER        = "cloudflare"
     AI_PROVIDER           = "groq"
     INTERNAL_API_SECRET   = random_password.internal_token.result
-    # User injects these credentials before or during deployment
-    CLOUDFLARE_ACCOUNT_ID = "YOUR_CLOUDFLARE_ACCOUNT_ID"
-    CLOUDFLARE_API_TOKEN  = "PLACEHOLDER_INJECTED_AT_DEPLOYMENT"
-    GROQ_API_KEY          = "PLACEHOLDER_INJECTED_AT_DEPLOYMENT"
+    # Credentials injected via variable / terraform.tfvars
+    CLOUDFLARE_ACCOUNT_ID = var.cloudflare_account_id
+    CLOUDFLARE_API_TOKEN  = var.cloudflare_api_token
+    GROQ_API_KEY          = var.groq_api_key
     GROQ_MODEL            = "openai/gpt-oss-20b"
   })
 

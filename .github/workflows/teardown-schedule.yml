@@ -36,6 +36,9 @@ jobs:
   lifecycle-monitor:
     name: 30-Day Lifecycle & Budget Monitor
     runs-on: ubuntu-latest
+    outputs:
+      days_elapsed: ${{ steps.lifecycle.outputs.days_elapsed }}
+      days_remaining: ${{ steps.lifecycle.outputs.days_remaining }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4

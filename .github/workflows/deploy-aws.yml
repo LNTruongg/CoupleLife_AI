@@ -38,8 +38,9 @@ jobs:
           pip install -r backend/requirements.txt pytest
 
       - name: Run Backend Automated Tests
+        working-directory: backend
         run: |
-          pytest backend/tests/ -v
+          python -m pytest tests/ -v
 
       - name: Security Scan — Secret & Dependency Check
         run: |
@@ -74,7 +75,7 @@ jobs:
           retention-days: 3
 
       - name: Set up Docker Buildx
-        uses: actions/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v3
 
       - name: Build Backend Docker Image (Validation)
         uses: docker/build-push-action@v5

@@ -20,3 +20,9 @@ db_username        = "couplelife_admin"
 budget_limit_usd   = 130.0
 notification_email = "your-email@example.com"
 domain_name        = ""
+
+
+# API Credentials (leave empty in example, populate in local terraform.tfvars)
+cloudflare_account_id = "YOUR_CLOUDFLARE_ACCOUNT_ID"
+cloudflare_api_token  = "YOUR_CLOUDFLARE_API_TOKEN"
+groq_api_key          = "YOUR_GROQ_API_KEY"

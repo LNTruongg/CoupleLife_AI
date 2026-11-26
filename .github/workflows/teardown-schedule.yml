@@ -83,9 +83,7 @@ jobs:
     name: Execute Teardown (Approval Gate Protected)
     needs: lifecycle_monitor
     # Only runs if manual trigger with execute_teardown OR if schedule has reached Day 30
-    if: |
-      (github.event_name == 'workflow_dispatch' && inputs.action == 'execute_teardown') ||
-      (github.event_name == 'schedule' && needs.lifecycle_monitor.outputs.days_remaining < 1)
+    if: (github.event_name == 'workflow_dispatch' && inputs.action == 'execute_teardown') || (github.event_name == 'schedule' && needs.lifecycle_monitor.outputs.days_remaining < 1)
     runs-on: ubuntu-latest
     environment: production-teardown # Requires manual human approval gate in GitHub Settings
     steps:
@@ -95,7 +93,7 @@ jobs:
       - name: Validate Manual Confirmation
         if: github.event_name == 'workflow_dispatch'
         run: |
-          if [ "${{ github.event.inputs.confirm_destruction }}" != "TEARDOWN" ]; then
+          if [ "${{ inputs.confirm_destruction }}" != "TEARDOWN" ]; then
             echo "::error::Confirmation text does not match 'TEARDOWN'. Aborting."
             exit 1
           fi

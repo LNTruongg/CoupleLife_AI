@@ -34,7 +34,7 @@ resource "aws_secretsmanager_secret_version" "backend" {
     INTERNAL_TOKEN  = random_password.internal_token.result
     DATABASE_URL    = "postgresql+psycopg2://${var.db_username}:${random_password.db_password.result}@${aws_route53_record.postgres.fqdn}:5432/${var.db_name}"
     AI_SERVICE_URL  = "http://${aws_route53_record.ai_service.fqdn}:8000"
-    CORS_ORIGINS    = "https://${aws_cloudfront_distribution.cdn.domain_name}"
+    CORS_ORIGINS    = "http://${aws_lb.main.dns_name},https://*.cloudfront.net"
   })
 }
 

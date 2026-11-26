@@ -24,9 +24,9 @@ resource "aws_db_instance" "postgres" {
   identifier        = "${lower(var.project_name)}-db"
   allocated_storage = 20
   max_allocated_storage = 50
-  storage_type      = "gp3"
+  storage_type      = "gp2"
   engine            = "postgres"
-  engine_version    = "16.3"
+  engine_version    = "16.11"
   instance_class    = var.db_instance_class
 
   db_name  = var.db_name

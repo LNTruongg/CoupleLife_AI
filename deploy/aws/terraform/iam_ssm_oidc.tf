@@ -51,6 +51,17 @@ resource "aws_iam_policy" "ec2_app_permissions" {
         Resource = [
           "arn:aws:secretsmanager:${var.aws_region}:*:secret:couplelife/production/*"
         ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:ListBucket"
+        ]
+        Resource = [
+          aws_s3_bucket.frontend.arn,
+          "${aws_s3_bucket.frontend.arn}/*"
+        ]
       }
     ]
   })

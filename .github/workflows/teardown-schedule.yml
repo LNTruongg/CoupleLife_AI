@@ -84,8 +84,8 @@ jobs:
     needs: lifecycle-monitor
     # Only runs if manual trigger with execute_teardown OR if schedule has reached Day 30
     if: |
-      (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'execute_teardown') ||
-      (github.event_name == 'schedule' && needs.lifecycle-monitor.outputs.days_remaining <= 0)
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'execute_teardown') ||
+      (github.event_name == 'schedule' && needs.lifecycle-monitor.outputs.days_remaining < 1)
     runs-on: ubuntu-latest
     environment: production-teardown # Requires manual human approval gate in GitHub Settings
     steps:

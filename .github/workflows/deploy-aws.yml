@@ -98,8 +98,8 @@ jobs:
     name: CD — Deploy to AWS EC2 (Singapore)
     needs: ci-quality-and-build
     runs-on: ubuntu-latest
-    # Only deploy when explicitly triggered via manual workflow_dispatch to prevent accidental AWS deployment on push
-    if: github.event_name == 'workflow_dispatch'
+    # Deploy on manual workflow_dispatch or automated push to main branch
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     # Production environment requires manual review & approval gate in GitHub Settings
     environment: production
     steps:
@@ -153,8 +153,8 @@ jobs:
           # Ensure index.html is never cached permanently
           aws s3 cp frontend/dist/index.html s3://$S3_BUCKET/index.html --cache-control "no-cache, no-store, must-revalidate"
           
-          echo "Creating CloudFront cache invalidation..."
-          aws cloudfront create-invalidation --distribution-id $CLOUDFRONT_ID --paths "/*"
+          echo "Creating CloudFront cache invalidation (if configured)..."
+          if [ -n "$CLOUDFRONT_ID" ]; then aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_ID" --paths "/*" || true; fi
 
       - name: Execute Database Migrations (One-time Pre-Release via SSM)
         env:

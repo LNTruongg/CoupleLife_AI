@@ -14,11 +14,13 @@ import {
   type RoutePoiDisplayItem
 } from './routePoiPresentation.ts';
 import {
+  createRoutePoiCandidateSelectionIds,
   createRoutePoiSelectionState,
   deselectRoutePoi,
   reconcileRoutePoiSelection,
   selectRoutePoi,
   toggleRoutePoiSelection,
+  type RoutePoiSelectionCandidate,
   type RoutePoiSelectionState
 } from '../../services/routePoiSelection.ts';
 import {
@@ -45,6 +47,7 @@ import {
   refineItineraryWithAi,
   type ItineraryRefineRequest,
   type ItineraryRefineResponse,
+  type RefinementCandidatePoi,
   type RefinementRecommendation
 } from '../../services/aiItineraryRefinementApi.ts';
 import {
@@ -87,6 +90,33 @@ function isValidDraftForGoogleResolution(draft: RouteItineraryDraft): boolean {
   return draft.validation.status === 'valid' && draft.stops.length >= 2;
 }
 
+function refinementPoiToRouteCandidate(
+  refPoi: RefinementCandidatePoi,
+  fallbackCoords?: { lat: number; lon: number }
+): RoutePoiCandidate {
+  const lat = refPoi.latitude ?? fallbackCoords?.lat ?? 10.77;
+  const lon = refPoi.longitude ?? fallbackCoords?.lon ?? 106.69;
+  return {
+    poi_id: refPoi.poi_id,
+    name: refPoi.name,
+    category: refPoi.category ?? 'Quán ăn',
+    address: refPoi.address ?? null,
+    district: refPoi.district ?? null,
+    latitude: lat,
+    longitude: lon,
+    price_min: refPoi.price_min ?? null,
+    price_max: refPoi.price_max ?? null,
+    price_mid: refPoi.price_min && refPoi.price_max ? (refPoi.price_min + refPoi.price_max) / 2 : null,
+    community_stars: refPoi.rating ?? 4.5,
+    review_count: refPoi.review_count ?? 10,
+    opening_hours: refPoi.opening_hours ?? null,
+    distance_to_route_meters: refPoi.route_proximity_meters ?? 0,
+    nearest_route_coordinate: [lon, lat],
+    nearest_segment_index: 0,
+    route_progress: refPoi.route_progress ?? 0.5
+  };
+}
+
 export function useRouteItineraryWorkflow({
   route,
   routeRequestKey,
@@ -121,18 +151,27 @@ export function useRouteItineraryWorkflow({
     [response?.candidates]
   );
 
-  const mapItems: RoutePoiDisplayItem[] = useMemo(
-    () => createRoutePoiMapItems(items),
-    [items]
-  );
+  const [extraAiCandidates, setExtraAiCandidates] = useState<RoutePoiSelectionCandidate[]>([]);
 
-  const selectionCandidates = useMemo(
-    () => items.flatMap((item) =>
+  const selectionCandidates = useMemo(() => {
+    const base = items.flatMap((item) =>
       item.selectionId
         ? [{ selectionId: item.selectionId, candidate: item.candidate }]
         : []
-    ),
-    [items]
+    );
+    const seen = new Set(base.map((b) => b.selectionId));
+    const extras = extraAiCandidates.filter((extra) => !seen.has(extra.selectionId));
+    return [...base, ...extras];
+  }, [items, extraAiCandidates]);
+
+  const allDisplayItems = useMemo(() => {
+    const extraItems = createRoutePoiDisplayItems(extraAiCandidates.map((c) => c.candidate));
+    return [...items, ...extraItems];
+  }, [items, extraAiCandidates]);
+
+  const mapItems: RoutePoiDisplayItem[] = useMemo(
+    () => createRoutePoiMapItems(allDisplayItems),
+    [allDisplayItems]
   );
 
   const restoredInitialStopIdsRef = useRef<string[] | null>(
@@ -190,6 +229,42 @@ export function useRouteItineraryWorkflow({
     ).optimizedIds;
   }, [destination, origin, route, selectionCandidatesForActions]);
 
+  const effectiveDiscovery: RoutePoiDiscoveryState = useMemo(() => {
+    if (discovery.status !== 'success' && discovery.status !== 'empty') {
+      return discovery;
+    }
+    const baseCandidates = discovery.response?.candidates ?? [];
+    const basePoiIds = new Set(baseCandidates.map((c) => c.poi_id).filter(Boolean));
+    const baseSelectionIds = new Set(createRoutePoiCandidateSelectionIds(baseCandidates));
+
+    const extrasToAdd: RoutePoiCandidate[] = [];
+    for (const extra of extraAiCandidates) {
+      const extraPid = extra.candidate.poi_id;
+      if (
+        (extraPid && basePoiIds.has(extraPid))
+        || baseSelectionIds.has(extra.selectionId)
+      ) {
+        continue;
+      }
+      extrasToAdd.push(extra.candidate);
+      baseSelectionIds.add(extra.selectionId);
+      if (extraPid) basePoiIds.add(extraPid);
+    }
+
+    if (extrasToAdd.length === 0) return discovery;
+
+    const mergedCandidates = [...baseCandidates, ...extrasToAdd];
+    return {
+      ...discovery,
+      response: {
+        ...discovery.response!,
+        candidates: mergedCandidates,
+        candidate_count: mergedCandidates.length,
+        corridor_radius_meters: discovery.response!.corridor_radius_meters
+      }
+    };
+  }, [discovery, extraAiCandidates]);
+
   const itineraryDraft: RouteItineraryDraft = useMemo(
     () => createRouteItineraryDraft({
       origin,
@@ -197,7 +272,7 @@ export function useRouteItineraryWorkflow({
       route,
       routeRequestKey,
       expectedDiscoveryRequestKey,
-      discovery,
+      discovery: effectiveDiscovery,
       selection: currentSelectionState
     }),
     [
@@ -206,7 +281,7 @@ export function useRouteItineraryWorkflow({
       route,
       routeRequestKey,
       expectedDiscoveryRequestKey,
-      discovery,
+      effectiveDiscovery,
       currentSelectionState
     ]
   );
@@ -323,8 +398,8 @@ export function useRouteItineraryWorkflow({
         .map((stop) => stop.selectionId)
         .filter((selectionId): selectionId is string => Boolean(selectionId))
     );
-    return createSelectedRoutePoiMarkerKeys(items, currentItinerarySelectionIds);
-  }, [items, itineraryDraft.stops]);
+    return createSelectedRoutePoiMarkerKeys(allDisplayItems, currentItinerarySelectionIds);
+  }, [allDisplayItems, itineraryDraft.stops]);
 
   const [focusedRoutePoiMarkerKey, setFocusedRoutePoiMarkerKey] = useState<string | null>(null);
 
@@ -840,59 +915,214 @@ export function useRouteItineraryWorkflow({
   ]);
 
   const handleAcceptRecommendation = useCallback((rec: RefinementRecommendation) => {
-    if (rec.type === 'add_stop' && rec.replacement_poi_id) {
-      const candidate = items.find((item) =>
-        item.candidate.poi_id === rec.replacement_poi_id || item.selectionId === rec.replacement_poi_id
+    let appliedSuccessfully = false;
+
+    // Helper giải quyết hoặc tự động sinh candidate từ recommendation / supplemental POIs
+    const resolveReplacementSelectionCandidate = (): RoutePoiSelectionCandidate | null => {
+      // 1. Tìm trong base items (50 corridor candidates) trước để ưu tiên canonical identity có sẵn
+      const baseMatch = items.find((item) =>
+        Boolean(
+          (rec.replacement_poi_id && item.candidate.poi_id === rec.replacement_poi_id)
+          || item.selectionId === rec.replacement_poi_id
+          || (rec.replacement_poi_name && item.candidate.name?.trim().toLowerCase() === rec.replacement_poi_name.trim().toLowerCase())
+        )
       );
-      if (candidate?.selectionId) {
-        setSelectionState((current) => {
-          const next = selectRoutePoi(
-            reconcileRoutePoiSelection(current, selectionCandidatesForActions),
-            candidate.selectionId!
-          );
-          return orderingMode === 'auto'
-            ? { ...next, selectedIds: optimizeSelectedIds(next.selectedIds) }
-            : next;
-        });
+      if (baseMatch?.selectionId) {
+        return { selectionId: baseMatch.selectionId, candidate: baseMatch.candidate };
       }
-    } else if (rec.type === 'remove_stop' && rec.target_stop_id) {
-      const stop = itineraryDraft.stops.find((s) => s.id === rec.target_stop_id);
-      if (stop && stop.stopType === 'poi' && stop.selectionId) {
-        handleRemoveSelected(stop.selectionId);
-      }
-    } else if (rec.type === 'replace_stop' && rec.target_stop_id && rec.replacement_poi_id) {
-      const oldStop = itineraryDraft.stops.find((s) => s.id === rec.target_stop_id);
-      const replacementItem = items.find((i) =>
-        i.candidate.poi_id === rec.replacement_poi_id || i.selectionId === rec.replacement_poi_id
+
+      // 2. Tìm trong extraAiCandidates đã đăng ký
+      const extraMatch = extraAiCandidates.find((c) =>
+        (rec.replacement_poi_id && c.candidate.poi_id === rec.replacement_poi_id)
+        || c.selectionId === rec.replacement_poi_id
+        || (rec.replacement_poi_name && c.candidate.name?.trim().toLowerCase() === rec.replacement_poi_name.trim().toLowerCase())
       );
-      if (oldStop && oldStop.stopType === 'poi' && oldStop.selectionId && replacementItem?.selectionId) {
-        setSelectionState((current) => {
-          const reconciled = reconcileRoutePoiSelection(current, selectionCandidatesForActions);
-          const oldIndex = reconciled.selectedIds.indexOf(oldStop.selectionId!);
-          const nextIds = reconciled.selectedIds.filter((id) => id !== oldStop.selectionId);
-          if (oldIndex < 0) return reconciled;
-          nextIds.splice(oldIndex, 0, replacementItem.selectionId!);
-          return orderingMode === 'auto'
-            ? { ...reconciled, selectedIds: optimizeSelectedIds(nextIds) }
-            : { ...reconciled, selectedIds: nextIds };
-        });
+      if (extraMatch) return extraMatch;
+
+      // 3. Lấy từ rec.replacement_poi hoặc aiRefinementResult.candidate_pois
+      const refPoi = rec.replacement_poi
+        || aiRefinementResult?.candidate_pois?.find((cp) =>
+          (rec.replacement_poi_id && cp.poi_id === rec.replacement_poi_id)
+          || (rec.replacement_poi_name && cp.name.trim().toLowerCase() === rec.replacement_poi_name.trim().toLowerCase())
+        );
+
+      if (refPoi) {
+        const routeCand = refinementPoiToRouteCandidate(refPoi);
+        const [generatedSelectionId] = createRoutePoiCandidateSelectionIds([routeCand]);
+        if (generatedSelectionId) {
+          return {
+            selectionId: generatedSelectionId,
+            candidate: routeCand
+          };
+        }
       }
-    } else if (rec.type === 'adjust_duration' && rec.target_stop_id && rec.proposed_duration_minutes) {
-      handleSetVisitDuration(rec.target_stop_id, rec.proposed_duration_minutes);
+      return null;
+    };
+
+    if (rec.type === 'add_stop') {
+      const match = resolveReplacementSelectionCandidate();
+      if (match?.selectionId) {
+        const targetSelectionId = match.selectionId;
+        const targetPoiId = match.candidate.poi_id;
+
+        // Idempotency: Kiểm tra nếu điểm này đã có trong lịch trình thì không thêm trùng
+        const alreadyInItinerary = itineraryDraft.stops.some((s) =>
+          s.stopType === 'poi' && (
+            s.selectionId === targetSelectionId
+            || (targetPoiId && (s.id === targetPoiId || s.selectionId.includes(targetPoiId)))
+          )
+        );
+        if (alreadyInItinerary) {
+          setAppliedRecIds((prev) => new Set([...prev, rec.id]));
+          return;
+        }
+
+        // Đăng ký vào extraAiCandidates nếu chưa có trong base discovery
+        const isBase = items.some((i) => i.selectionId === targetSelectionId);
+        if (!isBase) {
+          setExtraAiCandidates((prev) => {
+            if (prev.some((p) => p.selectionId === targetSelectionId || (targetPoiId && p.candidate.poi_id === targetPoiId))) {
+              return prev;
+            }
+            return [...prev, match];
+          });
+        }
+
+        // Cập nhật nguyên tử vào selectionState
+        setSelectionState((current) => {
+          const nextCandidates = current.candidates.some((c) => c.selectionId === targetSelectionId)
+            ? current.candidates
+            : [...current.candidates, match];
+
+          if (current.selectedIds.includes(targetSelectionId)) {
+            return { ...current, candidates: nextCandidates };
+          }
+
+          const nextSelectedIds = [...current.selectedIds, targetSelectionId];
+          const uniqueSelectedIds = Array.from(new Set(nextSelectedIds));
+
+          return {
+            candidates: nextCandidates,
+            selectedIds: orderingMode === 'auto'
+              ? optimizeSelectedIds(uniqueSelectedIds)
+              : uniqueSelectedIds
+          };
+        });
+        appliedSuccessfully = true;
+      }
+    } else if (rec.type === 'remove_stop') {
+      let stopToRemove = itineraryDraft.stops.find((s) => s.id === rec.target_stop_id);
+      if (!stopToRemove && rec.target_stop_name) {
+        stopToRemove = itineraryDraft.stops.find(
+          (s) => s.name.trim().toLowerCase() === rec.target_stop_name?.trim().toLowerCase()
+        );
+      }
+      if (!stopToRemove && rec.target_stop_id) {
+        stopToRemove = itineraryDraft.stops.find(
+          (s) => s.stopType === 'poi' && (s.selectionId.includes(rec.target_stop_id!) || s.id === rec.target_stop_id)
+        );
+      }
+      if (!stopToRemove) {
+        // Fallback: chọn điểm POI đầu tiên có thể gỡ bỏ
+        stopToRemove = itineraryDraft.stops.find((s) => s.stopType === 'poi');
+      }
+
+      if (stopToRemove && stopToRemove.stopType === 'poi' && stopToRemove.selectionId) {
+        handleRemoveSelected(stopToRemove.selectionId);
+        appliedSuccessfully = true;
+      }
+    } else if (rec.type === 'replace_stop') {
+      let oldStop = itineraryDraft.stops.find((s) => s.id === rec.target_stop_id);
+      if (!oldStop && rec.target_stop_name) {
+        oldStop = itineraryDraft.stops.find(
+          (s) => s.name.trim().toLowerCase() === rec.target_stop_name?.trim().toLowerCase()
+        );
+      }
+      if (!oldStop && rec.target_stop_id) {
+        oldStop = itineraryDraft.stops.find(
+          (s) => s.stopType === 'poi' && (s.selectionId.includes(rec.target_stop_id!) || s.id === rec.target_stop_id)
+        );
+      }
+      if (!oldStop) {
+        oldStop = itineraryDraft.stops.find((s) => s.stopType === 'poi');
+      }
+
+      const replacementMatch = resolveReplacementSelectionCandidate();
+
+      if (oldStop && oldStop.stopType === 'poi' && oldStop.selectionId && replacementMatch?.selectionId) {
+        const targetSelectionId = replacementMatch.selectionId;
+        const targetPoiId = replacementMatch.candidate.poi_id;
+        const oldStopSelId = oldStop.selectionId;
+
+        // Đăng ký vào extraAiCandidates nếu chưa có trong base
+        const isBase = items.some((i) => i.selectionId === targetSelectionId);
+        if (!isBase) {
+          setExtraAiCandidates((prev) => {
+            if (prev.some((p) => p.selectionId === targetSelectionId || (targetPoiId && p.candidate.poi_id === targetPoiId))) {
+              return prev;
+            }
+            return [...prev, replacementMatch];
+          });
+        }
+
+        setSelectionState((current) => {
+          const nextCandidates = current.candidates.some((c) => c.selectionId === targetSelectionId)
+            ? current.candidates
+            : [...current.candidates, replacementMatch];
+
+          // Lọc bỏ oldStop và bất kỳ duplicate nào của targetSelectionId
+          const remaining = current.selectedIds.filter((id) => id !== oldStopSelId && id !== targetSelectionId);
+          const oldIndex = current.selectedIds.indexOf(oldStopSelId);
+          if (oldIndex >= 0) {
+            remaining.splice(oldIndex, 0, targetSelectionId);
+          } else {
+            remaining.push(targetSelectionId);
+          }
+
+          const uniqueSelectedIds = Array.from(new Set(remaining));
+
+          return {
+            candidates: nextCandidates,
+            selectedIds: orderingMode === 'auto'
+              ? optimizeSelectedIds(uniqueSelectedIds)
+              : uniqueSelectedIds
+          };
+        });
+        appliedSuccessfully = true;
+      }
+    } else if (rec.type === 'adjust_duration') {
+      let targetStop = itineraryDraft.stops.find((s) => s.id === rec.target_stop_id);
+      if (!targetStop && rec.target_stop_name) {
+        targetStop = itineraryDraft.stops.find(
+          (s) => s.name.trim().toLowerCase() === rec.target_stop_name?.trim().toLowerCase()
+        );
+      }
+      if (!targetStop && itineraryDraft.stops.length > 0) {
+        targetStop = itineraryDraft.stops.find((s) => s.stopType === 'poi');
+      }
+      if (targetStop && rec.proposed_duration_minutes) {
+        handleSetVisitDuration(targetStop.id, rec.proposed_duration_minutes);
+        appliedSuccessfully = true;
+      }
     } else if (rec.type === 'reorder_stops') {
       handleOptimizeItinerary();
+      appliedSuccessfully = true;
     }
-    setAppliedRecIds((prev) => new Set([...prev, rec.id]));
+
+    if (appliedSuccessfully) {
+      setAppliedRecIds((prev) => new Set([...prev, rec.id]));
+    }
   }, [
     itineraryDraft.stops,
     handleRemoveSelected,
     items,
-    selectionCandidatesForActions,
+    extraAiCandidates,
+    selectionCandidates,
+    aiRefinementResult,
     handleSetVisitDuration,
     handleOptimizeItinerary,
     optimizeSelectedIds,
     orderingMode,
-    selectionCandidatesForActions
   ]);
 
   const handleDismissRecommendation = useCallback((id: string) => {
@@ -901,8 +1131,9 @@ export function useRouteItineraryWorkflow({
 
   return {
     cardRefs,
-    items,
+    items: allDisplayItems,
     mapItems,
+    effectiveDiscovery,
     selectionState,
     selectedIds,
     orderingMode,

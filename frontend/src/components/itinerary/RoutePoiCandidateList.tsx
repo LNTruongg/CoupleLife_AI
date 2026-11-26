@@ -1,4 +1,4 @@
-import React, { type RefObject } from 'react';
+import React, { type RefObject, useState, useMemo } from 'react';
 import {
   AlertCircle,
   Check,
@@ -8,7 +8,9 @@ import {
   MapPin,
   Plus,
   RefreshCw,
-  Star
+  Search,
+  Star,
+  X
 } from 'lucide-react';
 import type { RoutePoiCandidate } from '../../services/routePoiTypes.ts';
 import type { RoutePoiDiscoveryState } from '../../services/routePoiLifecycle.ts';
@@ -20,6 +22,7 @@ import {
   getRoutePoiReasonLabels,
   getRoutePoiScoreSignals
 } from './routePoiPresentation.ts';
+import { removeVietnameseDiacritics } from '../../data/hcmLocations.ts';
 
 function getCandidateName(candidate: RoutePoiCandidate): string {
   return candidate.name?.trim() || 'Place name unavailable';
@@ -122,25 +125,83 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
   onFocusMarker,
   onRetry
 }) => {
+  const [searchQuery, setSearchQuery] = useState('');
+
   const response = state.status === 'success' || state.status === 'empty'
     ? state.response
     : null;
 
+  const filteredItems = useMemo(() => {
+    const q = removeVietnameseDiacritics(searchQuery);
+    if (!q) return items;
+    return items.filter((item) => {
+      const c = item.candidate;
+      const name = removeVietnameseDiacritics(c.name || '');
+      const cat = removeVietnameseDiacritics(c.category || '');
+      const addr = removeVietnameseDiacritics(c.address || '');
+      const dist = removeVietnameseDiacritics(c.district || '');
+      return name.includes(q) || cat.includes(q) || addr.includes(q) || dist.includes(q);
+    });
+  }, [items, searchQuery]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#E2CBB3] bg-white p-4 shadow-xs sm:p-5" data-testid="route-poi-candidate-selection-section">
       {/* Header and counter */}
-      <div className="mb-4 flex shrink-0 items-center justify-between border-b border-[#E2CBB3]/60 pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-[#FCE1E7] text-[#BF315B] flex items-center justify-center shrink-0">
-            <MapPin className="w-4 h-4 text-[#BF315B]" />
-          </div>
-          <div>
-            <h3 id="route-poi-results-title" className="font-playfair text-lg sm:text-xl font-bold text-[#641C2C]">
-              {response?.candidate_count ?? items.length} Địa điểm dọc đường đi của bạn
-            </h3>
+      <div className="flex shrink-0 flex-col">
+        <div className="mb-4 flex shrink-0 items-center justify-between border-b border-[#E2CBB3]/60 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-[#FCE1E7] text-[#BF315B] flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4 text-[#BF315B]" />
+            </div>
+            <div>
+              <h3 id="route-poi-results-title" className="font-playfair text-lg sm:text-xl font-bold text-[#641C2C]">
+                {response?.candidate_count ?? items.length} Địa điểm dọc đường đi của bạn
+              </h3>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Search Input Bar (Warm Light style, Dark mode support, Mobile-friendly font size) */}
+      {(state.status === 'success' || (state.status === 'empty' && items.length > 0)) && (
+        <div className="mb-3 shrink-0" data-testid="route-poi-search-bar">
+          <div className="relative flex items-center rounded-xl border border-[#E2CBB3] bg-[#FDFBF7] px-3 py-2 text-sm shadow-2xs transition-all focus-within:border-[#BF315B] focus-within:ring-2 focus-within:ring-[#BF315B]/20 dark:border-[#4A3240] dark:bg-[#1E1620]">
+            <Search className="mr-2 h-4 w-4 shrink-0 text-[#A88B8E] dark:text-[#A8929A]" aria-hidden="true" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm tên quán, món ăn, địa chỉ..."
+              className="w-full bg-transparent text-base text-[#4D1F22] outline-none placeholder-[#A88B8E] sm:text-sm dark:text-[#FDEEEF] dark:placeholder-[#8C757F]"
+              aria-label="Tìm kiếm địa điểm dọc đường đi"
+            />
+            {searchQuery.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="ml-1 rounded-full p-1 text-[#A88B8E] transition-colors hover:bg-[#F2DFD7] hover:text-[#4D1F22] dark:hover:bg-[#342430] dark:hover:text-[#FDEEEF]"
+                aria-label="Xóa nội dung tìm kiếm"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {searchQuery.trim().length > 0 && (
+            <div className="mt-1.5 flex items-center justify-between px-1 text-xs font-medium text-[#7A5E61] dark:text-[#C7B2B6]">
+              <span>Tìm thấy {filteredItems.length} địa điểm</span>
+              {filteredItems.length !== items.length && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-[11px] text-[#BF315B] underline hover:text-[#982E3D]"
+                >
+                  Hiện tất cả ({items.length})
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {state.status === 'loading' && (
         <div role="status" className="flex min-h-[180px] flex-col items-center justify-center rounded-2xl border border-[#E5D0CB] bg-[#FFF9F7] p-5 text-center">
@@ -176,7 +237,27 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
         </div>
       )}
 
-      {state.status === 'success' && (
+      {state.status === 'success' && filteredItems.length === 0 && (
+        <div role="status" className="flex min-h-[160px] flex-col items-center justify-center rounded-2xl border border-[#E2CBB3] bg-[#FFF9F7] p-5 text-center dark:border-[#523A4A] dark:bg-[#231A24]">
+          <Search className="mb-2 h-5 w-5 text-[#BF315B]" aria-hidden="true" />
+          <p className="text-sm font-semibold text-[#4D1F22] dark:text-[#FDEEEF]">
+            Không tìm thấy địa điểm phù hợp với &quot;{searchQuery}&quot;
+          </p>
+          <p className="mt-1 text-xs text-[#7A5E61] dark:text-[#C7B2B6]">
+            Thử tìm theo tên quán khác, loại món ăn hoặc quận lân cận.
+          </p>
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#BF315B] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#982E3D]"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            Xóa tìm kiếm
+          </button>
+        </div>
+      )}
+
+      {state.status === 'success' && filteredItems.length > 0 && (
         <div
           className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 touch-pan-y"
           data-testid="route-poi-scroll-list"
@@ -184,7 +265,7 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
           tabIndex={0}
           aria-label="Places along your route list"
         >
-          {items.map((item, index) => {
+          {filteredItems.map((item, index) => {
             const candidate = item.candidate;
             const reasons = getRoutePoiReasonLabels(candidate);
             const scoreSignals = getRoutePoiScoreSignals(candidate);

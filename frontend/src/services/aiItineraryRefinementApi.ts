@@ -35,6 +35,8 @@ export interface RefinementCandidatePoi {
   route_proximity_meters?: number | null;
   route_progress?: number | null;
   opening_hours?: string | null;
+  address?: string | null;
+  district?: string | null;
 }
 
 export interface RefinementRouteSummary {
@@ -91,12 +93,16 @@ export function normalizeItineraryRefineRequest(
 }
 
 export interface RefinementIntentAnalysis {
+  action_type?: string | null;
   vibe: string[];
   pace: string;
   max_budget_vnd?: number | null;
   max_duration_minutes?: number | null;
   requested_categories: string[];
   special_preferences: string[];
+  excluded_foods?: string[];
+  excluded_categories?: string[];
+  excluded_vibes?: string[];
 }
 
 export interface RefinementAssessment {
@@ -122,6 +128,7 @@ export interface RefinementRecommendation {
   target_stop_name?: string | null;
   replacement_poi_id?: string | null;
   replacement_poi_name?: string | null;
+  replacement_poi?: RefinementCandidatePoi | null;
   proposed_duration_minutes?: number | null;
   reason: string;
   benefit: string;
@@ -136,6 +143,7 @@ export interface ItineraryRefineResponse {
   intent_analysis: RefinementIntentAnalysis;
   itinerary_assessment: RefinementAssessment;
   recommendations: RefinementRecommendation[];
+  candidate_pois?: RefinementCandidatePoi[];
 }
 
 export class ItineraryRefineApiError extends Error {

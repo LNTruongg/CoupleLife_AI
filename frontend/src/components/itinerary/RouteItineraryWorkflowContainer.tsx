@@ -173,7 +173,7 @@ export const RouteItineraryWorkflowContainer: React.FC<RouteItineraryWorkflowCon
         onMarkerSelect={workflow.handleMarkerSelection}
         selectedMarkerKeys={workflow.selectedMarkerKeys}
         // Unified Candidate Discovery props
-        discoveryState={state}
+        discoveryState={workflow.effectiveDiscovery}
         selectedCandidateIds={workflow.selectedIds}
         cardRefs={workflow.cardRefs}
         onCardToggle={workflow.handleCardToggle}

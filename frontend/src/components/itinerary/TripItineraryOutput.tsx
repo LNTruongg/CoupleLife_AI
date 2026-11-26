@@ -16,11 +16,13 @@ import {
   Heart,
   Loader2,
   MapPin,
+  Navigation,
   PenLine,
   RefreshCw,
   Send,
   Sliders,
   Sparkles,
+  Star,
   X
 } from 'lucide-react';
 import type { RouteItineraryDraft } from '../../services/routeItinerary.ts';
@@ -1069,7 +1071,39 @@ export const TripItineraryOutput: React.FC<TripItineraryOutputProps> = ({
                   {aiRefinementResult.recommendations
                     .filter((rec) => !dismissedRecIds.has(rec.id))
                     .map((rec) => {
-                      const isApplied = appliedRecIds.has(rec.id);
+                      const targetPoiName = rec.replacement_poi_name || rec.replacement_poi?.name;
+                      const targetPoiId = rec.replacement_poi_id || rec.replacement_poi?.poi_id;
+
+                      let isApplied = false;
+                      if (appliedRecIds.has(rec.id)) {
+                        if (rec.type === 'add_stop' || rec.type === 'replace_stop') {
+                          isApplied = itineraryDraft.stops.some(
+                            (s) =>
+                              s.stopType === 'poi' &&
+                              ((targetPoiName && s.name.trim().toLowerCase() === targetPoiName.trim().toLowerCase()) ||
+                               (targetPoiId && (s.id === targetPoiId || s.selectionId.includes(targetPoiId))))
+                          );
+                        } else if (rec.type === 'remove_stop') {
+                          const oldName = rec.target_stop_name;
+                          const oldId = rec.target_stop_id;
+                          isApplied = !itineraryDraft.stops.some(
+                            (s) =>
+                              s.stopType === 'poi' &&
+                              ((oldName && s.name.trim().toLowerCase() === oldName.trim().toLowerCase()) ||
+                               (oldId && (s.id === oldId || s.selectionId.includes(oldId))))
+                          );
+                        } else {
+                          isApplied = true;
+                        }
+                      }
+
+                      const candPoi = rec.replacement_poi
+                        || aiRefinementResult?.candidate_pois?.find(
+                          (c) =>
+                            (rec.replacement_poi_id && c.poi_id === rec.replacement_poi_id) ||
+                            (rec.replacement_poi_name && c.name.trim().toLowerCase() === rec.replacement_poi_name.trim().toLowerCase())
+                        );
+
                       return (
                         <div
                           key={rec.id}
@@ -1132,6 +1166,65 @@ export const TripItineraryOutput: React.FC<TripItineraryOutputProps> = ({
                                   </>
                                 )}
                               </div>
+
+                              {/* Structured POI Recommendation Card */}
+                              {(rec.type === 'add_stop' || rec.type === 'replace_stop') && candPoi && (
+                                <div className="mt-2.5 rounded-lg border border-[#E5D4C5] bg-white p-3 shadow-2xs">
+                                  <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+                                    <h5 className="font-bold text-sm text-[#3F3030]">
+                                      {candPoi.name}
+                                    </h5>
+                                    {candPoi.category && (
+                                      <span className="inline-flex items-center rounded-md bg-[#FFF0D9] px-2 py-0.5 text-[11px] font-semibold text-[#9C6809] border border-[#FDE3B8]">
+                                        {candPoi.category}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {(candPoi.address || candPoi.district) && (
+                                    <div className="mt-1 flex items-center gap-1 text-xs text-[#7A5E61]">
+                                      <MapPin className="h-3 w-3 shrink-0 text-[#BF315B]" />
+                                      <span className="truncate">{candPoi.address || candPoi.district}</span>
+                                    </div>
+                                  )}
+
+                                  <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
+                                    {candPoi.rating && (
+                                      <span className="inline-flex items-center gap-1 font-bold text-[#D97706]">
+                                        <Star className="h-3 w-3 fill-[#D97706] text-[#D97706]" />
+                                        <span>{candPoi.rating.toFixed(1)}/5</span>
+                                        {candPoi.review_count && (
+                                          <span className="text-[11px] font-normal text-[#7A5E61]">
+                                            ({candPoi.review_count} đánh giá)
+                                          </span>
+                                        )}
+                                      </span>
+                                    )}
+                                    {(candPoi.price_min || candPoi.price_max) && (
+                                      <span className="inline-flex items-center gap-1 font-semibold text-[#641C2C]">
+                                        <Coins className="h-3 w-3 text-[#641C2C]" />
+                                        <span>
+                                          {candPoi.price_min && candPoi.price_max
+                                            ? `${(candPoi.price_min / 1000).toFixed(0)}k - ${(candPoi.price_max / 1000).toFixed(0)}k`
+                                            : candPoi.price_min
+                                              ? `từ ${(candPoi.price_min / 1000).toFixed(0)}k`
+                                              : `đến ${(candPoi.price_max! / 1000).toFixed(0)}k`}
+                                        </span>
+                                      </span>
+                                    )}
+                                    {typeof candPoi.route_proximity_meters === 'number' && (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#246B32]">
+                                        <Navigation className="h-3 w-3" />
+                                        <span>
+                                          {candPoi.route_proximity_meters < 1000
+                                            ? `Cách lộ trình ${Math.round(candPoi.route_proximity_meters)}m`
+                                            : `Cách lộ trình ${(candPoi.route_proximity_meters / 1000).toFixed(1)}km`}
+                                        </span>
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
 
                               <p className="mt-2 text-xs leading-relaxed text-[#3F3030]">
                                 {rec.reason}

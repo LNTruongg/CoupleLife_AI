@@ -1,4 +1,4 @@
-import { Restaurant } from '../types';
+import type { Restaurant } from '../types/index.ts';
 
 export interface PersonWeightsInput {
   couple_score?: number;

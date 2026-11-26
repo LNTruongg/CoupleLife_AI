@@ -41,6 +41,8 @@ class RefinementCandidatePoi(BaseModel):
     route_proximity_meters: Optional[float] = None
     route_progress: Optional[float] = None
     opening_hours: Optional[str] = None
+    address: Optional[str] = None
+    district: Optional[str] = None
 
 
 class RefinementRouteSummary(BaseModel):
@@ -92,15 +94,23 @@ class ItineraryRefineRequest(BaseModel):
 
 
 class RefinementIntentAnalysis(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    action_type: Optional[str] = None
     vibe: List[str] = Field(default_factory=list)
     pace: str = "balanced"
     max_budget_vnd: Optional[int] = None
     max_duration_minutes: Optional[int] = None
     requested_categories: List[str] = Field(default_factory=list)
     special_preferences: List[str] = Field(default_factory=list)
+    excluded_foods: List[str] = Field(default_factory=list)
+    excluded_categories: List[str] = Field(default_factory=list)
+    excluded_vibes: List[str] = Field(default_factory=list)
 
 
 class RefinementAssessment(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     summary: str
     pace: str = "balanced"
     time_feasibility: str = "feasible"
@@ -109,12 +119,15 @@ class RefinementAssessment(BaseModel):
 
 
 class RefinementRecommendation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     id: str
     type: Literal["add_stop", "remove_stop", "replace_stop", "adjust_duration", "reorder_stops", "general_advice"]
     target_stop_id: Optional[str] = None
     target_stop_name: Optional[str] = None
     replacement_poi_id: Optional[str] = None
     replacement_poi_name: Optional[str] = None
+    replacement_poi: Optional[RefinementCandidatePoi] = None
     proposed_duration_minutes: Optional[int] = None
     reason: str
     benefit: str
@@ -123,9 +136,12 @@ class RefinementRecommendation(BaseModel):
 
 
 class ItineraryRefineResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     status: Literal["success", "unavailable", "error"]
     message: Optional[str] = None
     provider: str
     intent_analysis: RefinementIntentAnalysis
     itinerary_assessment: RefinementAssessment
     recommendations: List[RefinementRecommendation] = Field(default_factory=list)
+    candidate_pois: List[RefinementCandidatePoi] = Field(default_factory=list)

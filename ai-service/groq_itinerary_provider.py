@@ -98,10 +98,10 @@ class GroqItineraryProvider:
         self.last_error_code = None
         self.last_error_message = None
 
-        # Check in-memory cache first to save Groq rate limits
+        # Check in-memory cache first to save Groq rate limits (only for production client, not test mocks)
         cache_key = hashlib.sha256((developer_prompt + "|||" + user_prompt).encode("utf-8")).hexdigest()
         now = time.time()
-        if cache_key in _RESPONSE_CACHE:
+        if self.client is None and cache_key in _RESPONSE_CACHE:
             ts, cached_resp = _RESPONSE_CACHE[cache_key]
             if now - ts < _CACHE_TTL_SECONDS:
                 return cached_resp

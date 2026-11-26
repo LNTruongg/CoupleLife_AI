@@ -628,10 +628,57 @@ export const TripItineraryOutput: React.FC<TripItineraryOutputProps> = ({
         </ol>
       </section>
 
+      {/* Mobile Quick Navigation Bar (Sticky on Mobile, hidden on desktop md:) */}
+      <nav
+        data-testid="mobile-quick-navigation"
+        aria-label="Điều hướng nhanh phần lịch trình"
+        className="sticky top-16 z-20 mb-4 flex items-center justify-between gap-1.5 rounded-2xl border border-[#E5D0CB] bg-[#FAF5F2]/95 p-1.5 backdrop-blur-md shadow-xs md:hidden dark:border-[#4A3240] dark:bg-[#1E1620]/95"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            const el = document.getElementById('selected-stops-panel');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          className="flex flex-1 min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-bold text-[#641C2C] transition-all hover:bg-[#FCE1E7] active:scale-[0.98] cursor-pointer dark:text-[#FDEEEF] dark:hover:bg-[#342430]"
+        >
+          <Calendar className="h-3.5 w-3.5 text-[#BF315B]" aria-hidden="true" />
+          <span>Lịch trình ({itineraryDraft.selectedPoiCount})</span>
+        </button>
+
+        <span className="h-4 w-px bg-[#E5D0CB] dark:bg-[#4A3240]" aria-hidden="true" />
+
+        <button
+          type="button"
+          onClick={() => {
+            const el = document.getElementById('route-poi-panel');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          className="flex flex-1 min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-bold text-[#641C2C] transition-all hover:bg-[#FCE1E7] active:scale-[0.98] cursor-pointer dark:text-[#FDEEEF] dark:hover:bg-[#342430]"
+        >
+          <MapPin className="h-3.5 w-3.5 text-[#BF315B]" aria-hidden="true" />
+          <span>Địa điểm ({items.length})</span>
+        </button>
+
+        <span className="h-4 w-px bg-[#E5D0CB] dark:bg-[#4A3240]" aria-hidden="true" />
+
+        <button
+          type="button"
+          onClick={() => {
+            const el = document.getElementById('ai-itinerary-refinement-section');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          className="flex flex-1 min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#FCE1E7] px-2 py-1.5 text-xs font-bold text-[#BF315B] transition-all hover:bg-[#F8CCD5] active:scale-[0.98] cursor-pointer dark:bg-[#342430] dark:text-[#F39EA7]"
+        >
+          <Bot className="h-3.5 w-3.5 text-[#BF315B] dark:text-[#F39EA7]" aria-hidden="true" />
+          <span>Trợ lý AI</span>
+        </button>
+      </nav>
+
       {/* Main Unified Workspace: Selected Stops on Left, Candidate POIs on Right */}
       <div className="grid min-w-0 items-stretch gap-6 grid-cols-1 lg:grid-cols-12" data-testid="itinerary-two-panel-layout">
         {/* Stops Sequence (Left Column - 5 cols) */}
-        <div className="min-w-0 rounded-2xl border border-[#E5D0CB] bg-white p-4 shadow-xs sm:p-5 lg:col-span-5" data-testid="selected-stops-panel" data-ordering-mode={orderingMode}>
+        <div id="selected-stops-panel" className="scroll-mt-28 min-w-0 rounded-2xl border border-[#E5D0CB] bg-white p-4 shadow-xs sm:p-5 lg:col-span-5" data-testid="selected-stops-panel" data-ordering-mode={orderingMode}>
           <div className="mb-4 flex shrink-0 items-center justify-between border-b border-[#F0DFDC] pb-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-[#FCE1E7] text-[#BF315B] flex items-center justify-center shrink-0">
@@ -890,7 +937,7 @@ export const TripItineraryOutput: React.FC<TripItineraryOutputProps> = ({
         </div>
 
         {/* Candidate POIs Discovery List (Right Column - 7 cols) */}
-        <div className="route-poi-grid-item min-h-0 min-w-0 self-stretch flex flex-col lg:col-span-7" data-testid="route-poi-panel">
+        <div id="route-poi-panel" className="scroll-mt-28 route-poi-grid-item min-h-0 min-w-0 self-stretch flex flex-col lg:col-span-7" data-testid="route-poi-panel">
           <RoutePoiCandidateList
             state={discoveryState}
             items={items}
@@ -905,8 +952,9 @@ export const TripItineraryOutput: React.FC<TripItineraryOutputProps> = ({
 
       {/* AI-Powered Itinerary Refinement Assistant */}
       <div
+        id="ai-itinerary-refinement-section"
         data-testid="ai-itinerary-refinement-section"
-        className="mt-6 rounded-2xl border border-[#E5D4C5] bg-[#FAF5F2] p-5 sm:p-6 shadow-xs"
+        className="scroll-mt-28 mt-6 rounded-2xl border border-[#E5D4C5] bg-[#FAF5F2] p-5 sm:p-6 shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5D4C5] pb-4">
           <div className="flex items-center gap-3">
@@ -941,7 +989,7 @@ export const TripItineraryOutput: React.FC<TripItineraryOutputProps> = ({
                 onChange={(e) => onAiQueryChange(e.target.value)}
                 placeholder="VD: Tui muốn đi date nhẹ nhàng, có cafe với chỗ ngắm cảnh, khoảng 3 tiếng..."
                 disabled={isAiRefining}
-                className="h-12 w-full rounded-xl border border-[#E5D4C5] bg-white px-4 text-sm text-[#3F3030] placeholder:text-[#A08285] transition-colors focus:border-[#B53649] focus:outline-none focus:ring-1 focus:ring-[#B53649] disabled:opacity-60"
+                className="h-12 w-full rounded-xl border border-[#E5D4C5] bg-white px-4 text-base sm:text-sm text-[#3F3030] placeholder:text-[#A08285] transition-colors focus:border-[#B53649] focus:outline-none focus:ring-1 focus:ring-[#B53649] disabled:opacity-60"
               />
             </div>
             <button

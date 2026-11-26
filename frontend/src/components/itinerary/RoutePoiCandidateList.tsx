@@ -1,7 +1,9 @@
-import React, { type RefObject, useState, useMemo } from 'react';
+import React, { type RefObject, useState, useMemo, useEffect } from 'react';
 import {
   AlertCircle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock3,
   DollarSign,
   Loader2,
@@ -127,6 +129,40 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
 
+  const INITIAL_MOBILE_COUNT = 3;
+  const MOBILE_PAGE_STEP = 5;
+
+  const [mobileVisibleCount, setMobileVisibleCount] = useState(INITIAL_MOBILE_COUNT);
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(max-width: 767px)').matches;
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(max-width: 767px)');
+    const listener = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    if (media.addEventListener) {
+      media.addEventListener('change', listener);
+    } else {
+      media.addListener(listener);
+    }
+    return () => {
+      if (media.removeEventListener) {
+        media.removeEventListener('change', listener);
+      } else {
+        media.removeListener(listener);
+      }
+    };
+  }, []);
+
+  // Reset mobile visible limit whenever user types a new search query
+  useEffect(() => {
+    setMobileVisibleCount(INITIAL_MOBILE_COUNT);
+  }, [searchQuery]);
+
   const response = state.status === 'success' || state.status === 'empty'
     ? state.response
     : null;
@@ -143,6 +179,21 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
       return name.includes(q) || cat.includes(q) || addr.includes(q) || dist.includes(q);
     });
   }, [items, searchQuery]);
+
+  const displayedItems = useMemo(() => {
+    if (!isMobile) return filteredItems;
+    return filteredItems.slice(0, mobileVisibleCount);
+  }, [filteredItems, isMobile, mobileVisibleCount]);
+
+  const handleFocusMarker = (markerKey: string) => {
+    if (isMobile) {
+      const idx = filteredItems.findIndex((it) => it.markerKey === markerKey);
+      if (idx !== -1 && idx >= mobileVisibleCount) {
+        setMobileVisibleCount(idx + 1);
+      }
+    }
+    onFocusMarker(markerKey);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#E2CBB3] bg-white p-4 shadow-xs sm:p-5" data-testid="route-poi-candidate-selection-section">
@@ -265,7 +316,7 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
           tabIndex={0}
           aria-label="Places along your route list"
         >
-          {filteredItems.map((item, index) => {
+          {displayedItems.map((item, index) => {
             const candidate = item.candidate;
             const reasons = getRoutePoiReasonLabels(candidate);
             const scoreSignals = getRoutePoiScoreSignals(candidate);
@@ -291,7 +342,7 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
                     else cardRefs.current.delete(item.key);
                   }
                 }}
-                onClick={() => onFocusMarker(item.markerKey)}
+                onClick={() => handleFocusMarker(item.markerKey)}
                 className={`min-w-0 cursor-pointer rounded-2xl border p-3.5 sm:p-4 transition-all ${
                   isSelected
                     ? 'border-[#BF315B] bg-[#FCE1E7] ring-2 ring-[#BF315B]/20 shadow-xs'
@@ -299,7 +350,7 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
                 }`}
               >
                 <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-3 flex-1">
+                  <div className="flex min-w-0 items-start gap-2.5 sm:gap-3 flex-1">
                     <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold shadow-2xs ${
                       isSelected || index === 0 ? 'bg-[#BF315B] text-white' : 'bg-[#FFFDFB] border border-[#E2CBB3] text-[#641C2C]'
                     }`}>
@@ -307,7 +358,7 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="min-w-0 break-words font-bold text-[#641C2C] text-sm sm:text-base">
+                        <h4 className="min-w-0 break-words font-bold text-[#641C2C] text-sm sm:text-base leading-snug">
                           {getCandidateName(candidate)}
                         </h4>
                         {index === 0 && (
@@ -326,8 +377,8 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
                     </div>
                   </div>
 
-                  {/* Selection Action Button */}
-                  <div className="shrink-0">
+                  {/* Desktop Selection Action Button (Hidden on mobile < sm) */}
+                  <div className="hidden sm:block shrink-0">
                     <button
                       type="button"
                       disabled={!item.selectionId}
@@ -435,9 +486,89 @@ export const RoutePoiCandidateList: React.FC<RoutePoiCandidateListProps> = ({
                     </div>
                   </details>
                 )}
+
+                {/* Mobile Selection Action Button (Full-width, touch-friendly, hidden on desktop sm:) */}
+                <div className="mt-3 block sm:hidden border-t border-[#E2CBB3]/60 pt-2.5 dark:border-[#4A3240]/60">
+                  <button
+                    type="button"
+                    disabled={!item.selectionId}
+                    aria-pressed={isSelected}
+                    aria-label={`${isSelected ? 'Bỏ' : 'Thêm'} ${getCandidateName(candidate)} ${isSelected ? 'khỏi' : 'vào'} hành trình`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (item.selectionId) onCardToggle(item.selectionId, item.markerKey);
+                    }}
+                    className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold shadow-2xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BF315B]/40 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98] ${
+                      isSelected
+                        ? 'bg-[#BF315B] text-white hover:bg-[#982E3D]'
+                        : 'border border-[#BF315B] bg-white text-[#BF315B] hover:bg-[#FCE1E7] dark:bg-[#251D22]'
+                    }`}
+                  >
+                    {isSelected ? (
+                      <>
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                        <span>Đã thêm · Bỏ khỏi hành trình</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        <span>Thêm vào hành trình</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </article>
             );
           })}
+
+          {/* Collapsible Pagination controls for Mobile */}
+          {isMobile && filteredItems.length > INITIAL_MOBILE_COUNT && (
+            <div
+              data-testid="route-poi-mobile-collapse-controls"
+              className="mt-3 flex flex-col items-center gap-2 rounded-xl border border-[#E2CBB3]/70 bg-[#FDFBF7] p-3 text-xs dark:border-[#4A3240] dark:bg-[#1E1620]"
+            >
+              <div className="flex w-full items-center justify-between font-medium text-[#7A5E61] dark:text-[#C7B2B6]">
+                <span>
+                  Đang xem <strong className="font-bold text-[#641C2C] dark:text-[#FDEEEF]">{displayedItems.length}</strong> / {filteredItems.length} địa điểm
+                </span>
+                {searchQuery.trim().length > 0 && (
+                  <span className="text-[11px] font-semibold text-[#BF315B]">(theo từ khóa tìm kiếm)</span>
+                )}
+              </div>
+
+              <div className="flex w-full items-center gap-2 pt-1">
+                {displayedItems.length < filteredItems.length && (
+                  <button
+                    type="button"
+                    data-testid="route-poi-see-more-button"
+                    onClick={() => setMobileVisibleCount((prev) => Math.min(prev + MOBILE_PAGE_STEP, filteredItems.length))}
+                    className="flex flex-1 min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#BF315B] px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-all hover:bg-[#982E3D] active:scale-[0.98] cursor-pointer"
+                  >
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                    <span>Xem thêm (+{Math.min(MOBILE_PAGE_STEP, filteredItems.length - displayedItems.length)} địa điểm)</span>
+                  </button>
+                )}
+
+                {displayedItems.length > INITIAL_MOBILE_COUNT && (
+                  <button
+                    type="button"
+                    data-testid="route-poi-collapse-button"
+                    onClick={() => {
+                      setMobileVisibleCount(INITIAL_MOBILE_COUNT);
+                      const listEl = document.querySelector('[data-testid="route-poi-scroll-list"]');
+                      if (listEl) listEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E2CBB3] bg-white px-3.5 py-2 text-xs font-bold text-[#641C2C] shadow-2xs transition-all hover:bg-[#FCE1E7] active:scale-[0.98] cursor-pointer dark:border-[#4A3240] dark:bg-[#251D22] dark:text-[#FDEEEF] ${
+                      displayedItems.length >= filteredItems.length ? 'w-full' : 'shrink-0'
+                    }`}
+                  >
+                    <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                    <span>Thu gọn (về {INITIAL_MOBILE_COUNT})</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

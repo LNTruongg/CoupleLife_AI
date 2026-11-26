@@ -71,14 +71,8 @@ function isRoutingResult(value: unknown): value is RoutingResult {
 }
 
 function getProxyEndpoint(): string {
-  // Configure only after verifying the Spring Boot proxy; never target FastAPI from the browser.
-  const endpoint = import.meta.env.VITE_ROUTING_PROXY_ENDPOINT?.trim();
-  if (!endpoint) {
-    throw new RoutingApiError(
-      'Route calculation is pending verification of the backend proxy endpoint.',
-      'ROUTING_PROXY_NOT_CONFIGURED'
-    );
-  }
+  // Use configured proxy endpoint or default to the standard same-origin backend route
+  const endpoint = import.meta.env.VITE_ROUTING_PROXY_ENDPOINT?.trim() || '/api/v1/routes';
   if (!endpoint.startsWith('/api/')) {
     throw new RoutingApiError(
       'The routing proxy endpoint must be a same-origin /api route.',

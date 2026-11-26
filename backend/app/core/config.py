@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     # Internal AI Service URL
     AI_SERVICE_URL: str = os.getenv("AI_SERVICE_URL", "http://127.0.0.1:8000")
     ENABLE_LOCAL_ROUTE_PROXY: bool = False
+    ENABLE_PRODUCTION_ROUTE_PROXY: bool = False
     ROUTE_PROXY_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0.0, le=40.0)
     ENABLE_LOCAL_ROUTE_POI_PROXY: bool = False
     ROUTE_POI_PROXY_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0.0, le=120.0)

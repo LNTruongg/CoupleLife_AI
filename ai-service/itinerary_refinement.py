@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Set
 
 import config as cfg
 from groq_itinerary_provider import GroqItineraryProvider
+from service import haversine_distance_km, load_restaurant_metadata
 from schemas import (
     ItineraryRefineRequest,
     ItineraryRefineResponse,
@@ -142,6 +143,162 @@ def extract_intent_heuristics(query: str) -> RefinementIntentAnalysis:
         requested_categories=detected_categories,
         special_preferences=special_preferences,
     )
+
+
+# ================= Smart Intent-Matching Candidate Retrieval =================
+
+def retrieve_intent_matching_candidates(
+    query: str,
+    origin_lat: Optional[float],
+    origin_lon: Optional[float],
+    dest_lat: Optional[float],
+    dest_lon: Optional[float],
+    current_stops: Optional[List[RefinementStopItem]] = None,
+    existing_candidates: Optional[List[RefinementCandidatePoi]] = None,
+    limit: int = 5,
+) -> List[RefinementCandidatePoi]:
+    """Tìm kiếm thông minh các ứng viên từ 853 quán ăn sạch khớp ý định món ăn/trải nghiệm và gần lộ trình."""
+    q = query.lower()
+
+    food_terms = [
+        "bánh canh cua", "bánh canh", "sushi", "sashimi", "bún bò", "phở", "cơm tấm",
+        "lẩu", "nướng", "bbq", "hải sản", "ốc", "pizza", "pasta", "mì ý", "dimsum",
+        "bánh xèo", "bún đậu", "hủ tiếu", "bò né", "steak", "gà rán", "trà sữa", "cafe",
+        "cà phê", "coffee", "bánh ngọt", "dessert", "kem", "chè", "bar", "cocktail", "pub",
+    ]
+    vibe_terms = {
+        "ngắm hoàng hôn": ["hoàng hôn", "sunset", "view sông", "rooftop"],
+        "view đẹp": ["view đẹp", "view sông", "scenic", "rooftop", "ngắm cảnh"],
+        "lãng mạn": ["lãng mạn", "romantic", "ấm cúng", "cozy"],
+        "yên tĩnh": ["yên tĩnh", "quiet", "peaceful", "trầm lắng"],
+    }
+
+    matched_food = [term for term in food_terms if term in q]
+    matched_vibes = []
+    for vibe_label, terms in vibe_terms.items():
+        if any(t in q for t in terms):
+            matched_vibes.extend(terms)
+
+    is_search_intent = bool(
+        matched_food
+        or matched_vibes
+        or any(w in q for w in ["thêm", "muốn", "tìm", "đổi", "ghé", "quán", "ăn", "uống", "ưu tiên"])
+    )
+    if not is_search_intent:
+        return []
+
+    existing_ids = {c.poi_id for c in (existing_candidates or [])}
+    current_ids = {s.stop_id for s in (current_stops or [])}
+    current_names = {s.name.strip().lower() for s in (current_stops or [])}
+
+    try:
+        meta = load_restaurant_metadata()
+    except Exception as e:
+        logger.warning(f"Không thể nạp restaurant metadata cho smart retrieval: {e}")
+        return []
+
+    scored_results = []
+    for r in meta.values():
+        rid = str(r.get("restaurant_id"))
+        name = str(r.get("name", "")).strip()
+        if rid in existing_ids or rid in current_ids or name.lower() in current_names:
+            continue
+
+        cat = str(r.get("category", "") or "")
+        distr = str(r.get("district", "") or "")
+        search_text = f"{name} {cat} {distr}".lower()
+
+        match_score = 0.0
+        # Food term matching
+        for f in matched_food:
+            if f in name.lower():
+                match_score += 150.0
+            elif f in cat.lower():
+                match_score += 100.0
+            elif f in search_text:
+                match_score += 50.0
+
+        # Vibe matching
+        for v in matched_vibes:
+            if v in name.lower():
+                match_score += 80.0
+            elif v in cat.lower():
+                match_score += 50.0
+            elif v in search_text:
+                match_score += 30.0
+
+        # Cafe category matching
+        if any(c in q for c in ["cafe", "cà phê", "coffee"]) and any(
+            c in cat.lower() for c in ["café", "cafe", "cà phê", "coffee", "dessert"]
+        ):
+            match_score += 50.0
+
+        # Romantic / quiet matching
+        if any(v in q for v in ["lãng mạn", "yên tĩnh", "ấm cúng"]):
+            if r.get("couple_score", 0) >= 0.8:
+                match_score += 40.0
+            if r.get("date_score", 0) >= 0.8:
+                match_score += 30.0
+
+        if match_score <= 0.0:
+            continue
+
+        lat = r.get("latitude")
+        lon = r.get("longitude")
+        min_dist_km = 999.0
+        progress = 0.5
+        if lat and lon:
+            d_orig = haversine_distance_km(origin_lat, origin_lon, lat, lon) or 999.0
+            d_dest = haversine_distance_km(dest_lat, dest_lon, lat, lon) or 999.0
+            min_dist_km = min(d_orig, d_dest)
+            if current_stops:
+                for s in current_stops:
+                    if s.latitude and s.longitude:
+                        d_s = haversine_distance_km(s.latitude, s.longitude, lat, lon) or 999.0
+                        if d_s < min_dist_km:
+                            min_dist_km = d_s
+            if (d_orig + d_dest) > 0:
+                progress = max(0.0, min(1.0, d_orig / (d_orig + d_dest)))
+
+        rating = r.get("community_stars") or 4.0
+        revs = r.get("review_count", 0)
+        quality = (rating / 5.0) * 10.0 + min(5.0, revs / 10.0)
+
+        # Penalize distant places (> 15km)
+        dist_penalty = min(30.0, min_dist_km * 2.0)
+        total_score = match_score - dist_penalty + quality
+
+        scored_results.append({
+            "score": total_score,
+            "match_score": match_score,
+            "dist_km": min_dist_km,
+            "progress": progress,
+            "data": r,
+        })
+
+    scored_results.sort(key=lambda x: x["score"], reverse=True)
+    top_candidates: List[RefinementCandidatePoi] = []
+    for item in scored_results[:limit]:
+        r = item["data"]
+        lat = r.get("latitude") or origin_lat or 10.77
+        lon = r.get("longitude") or origin_lon or 106.69
+        top_candidates.append(
+            RefinementCandidatePoi(
+                poi_id=str(r.get("restaurant_id")),
+                name=str(r.get("name")),
+                category=str(r.get("category") or "Quán ăn"),
+                latitude=float(lat),
+                longitude=float(lon),
+                rating=float(r.get("community_stars") or 4.5),
+                review_count=int(r.get("review_count") or 10),
+                price_min=float(r["price_min"]) if r.get("price_min") is not None else None,
+                price_max=float(r["price_max"]) if r.get("price_max") is not None else None,
+                route_proximity_meters=round(item["dist_km"] * 1000.0, 1),
+                route_progress=round(item["progress"], 2),
+                opening_hours=r.get("opening_hours"),
+            )
+        )
+    return top_candidates
 
 
 # ================= Gemini LLM Caller =================
@@ -449,18 +606,84 @@ def refine_itinerary_rule_based(
     selected_stop_ids = {s.stop_id for s in stops}
     available_candidates = [c for c in candidates if c.poi_id not in selected_stop_ids]
 
-    # Add a verified candidate when the user explicitly asks for another kind of stop.
-    add_keywords = ["thêm", "them", "add", "photo", "chụp", "chap", "cafe", "coffee", "dessert"]
-    if available_candidates and any(keyword in request.user_query.lower() for keyword in add_keywords):
-        candidate_to_add = available_candidates[0]
-        recommendations_raw.append({
-            "type": "add_stop",
-            "replacement_poi_id": candidate_to_add.poi_id,
-            "replacement_poi_name": candidate_to_add.name,
-            "reason": f"'{candidate_to_add.name}' là lựa chọn phù hợp trong các điểm đã xác minh trên tuyến.",
-            "benefit": "Bổ sung trải nghiệm mà không tạo địa điểm ngoài dữ liệu tìm thấy.",
-            "trade_off": "Thời gian và chi phí dự kiến của lịch trình sẽ tăng."
-        })
+    q_lower = request.user_query.lower()
+
+    # Detect specific food/dish keywords
+    food_terms = [
+        "bánh canh cua", "bánh canh", "sushi", "sashimi", "bún bò", "phở", "cơm tấm",
+        "lẩu", "nướng", "bbq", "hải sản", "ốc", "pizza", "pasta", "mì ý", "dimsum",
+        "bánh xèo", "bún đậu", "hủ tiếu", "bò né", "steak", "gà rán", "trà sữa", "cafe",
+        "cà phê", "coffee", "bánh ngọt", "dessert", "kem", "chè", "bar", "cocktail", "pub",
+    ]
+    requested_foods = [f for f in food_terms if f in q_lower]
+
+    # Handle explicit request to add/change a dish or experience
+    add_intent_keywords = ["thêm", "them", "add", "ăn", "uống", "muốn", "tìm", "đổi", "ghé", "quán"]
+    has_add_intent = any(keyword in q_lower for keyword in add_intent_keywords)
+
+    if has_add_intent:
+        if requested_foods:
+            target_dish = requested_foods[0]
+            # Match candidates against the requested dish
+            matching_candidates = [
+                c for c in available_candidates
+                if target_dish in f"{c.name} {c.category or ''}".lower()
+            ]
+            if matching_candidates:
+                candidate_to_add = max(
+                    matching_candidates,
+                    key=lambda c: (c.rating or 0.0, -(c.route_proximity_meters or 999999.0))
+                )
+                recommendations_raw.append({
+                    "type": "add_stop",
+                    "replacement_poi_id": candidate_to_add.poi_id,
+                    "replacement_poi_name": candidate_to_add.name,
+                    "reason": f"'{candidate_to_add.name}' là địa điểm phù hợp với món '{target_dish}' dọc lộ trình của bạn.",
+                    "benefit": f"Bổ sung trải nghiệm {target_dish} từ dữ liệu ẩm thực đã xác minh gần lộ trình.",
+                    "trade_off": "Thời gian và chi phí dự kiến của lịch trình sẽ tăng thêm."
+                })
+            else:
+                # Honest notification when no candidate matches the requested dish
+                recommendations_raw.append({
+                    "type": "general_advice",
+                    "reason": f"Hệ thống đã rà soát cơ sở dữ liệu dọc tuyến đường nhưng không tìm thấy quán '{target_dish}' phù hợp gần lộ trình.",
+                    "benefit": "Bạn có thể mở rộng bán kính di chuyển sang các khu vực lân cận hoặc chọn món ẩm thực khác.",
+                    "trade_off": None
+                })
+        elif any(c in q_lower for c in ["cafe", "cà phê", "coffee", "trà sữa"]):
+            # Match cafe candidates
+            matching_cafes = [
+                c for c in available_candidates
+                if any(k in f"{c.name} {c.category or ''}".lower() for k in ["cafe", "cà phê", "coffee", "dessert"])
+            ]
+            if matching_cafes:
+                best_cafe = max(matching_cafes, key=lambda c: (c.rating or 0.0, -(c.route_proximity_meters or 999999.0)))
+                recommendations_raw.append({
+                    "type": "add_stop",
+                    "replacement_poi_id": best_cafe.poi_id,
+                    "replacement_poi_name": best_cafe.name,
+                    "reason": f"'{best_cafe.name}' là quán cafe/dessert có đánh giá cao dọc theo tuyến đường.",
+                    "benefit": "Không gian thư giãn phù hợp cho cặp đôi nghỉ ngơi và trò chuyện.",
+                    "trade_off": "Tăng thêm khoảng 45 phút thời gian dừng chân."
+                })
+            else:
+                recommendations_raw.append({
+                    "type": "general_advice",
+                    "reason": "Không tìm thấy quán cafe bổ sung khả dụng dọc hành lang di chuyển hiện tại.",
+                    "benefit": "Bạn có thể điều chỉnh lộ trình hoặc kéo dài thời gian tại điểm dừng hiện có.",
+                    "trade_off": None
+                })
+        elif any(w in q_lower for w in ["thêm điểm", "thêm địa điểm", "thêm quán"]):
+            if available_candidates:
+                best_cand = max(available_candidates, key=lambda c: (c.rating or 0.0, -(c.route_proximity_meters or 999999.0)))
+                recommendations_raw.append({
+                    "type": "add_stop",
+                    "replacement_poi_id": best_cand.poi_id,
+                    "replacement_poi_name": best_cand.name,
+                    "reason": f"'{best_cand.name}' có đánh giá xuất sắc ({best_cand.rating or 4.5} sao) dọc theo lộ trình.",
+                    "benefit": "Bổ sung điểm dừng chân chất lượng cao đã xác minh mà không đi quá xa.",
+                    "trade_off": "Thời gian và chi phí dự kiến sẽ tăng."
+                })
 
     # Đề xuất A: Giảm bớt điểm dừng nếu quá giờ hoặc người dùng yêu cầu "giảm bớt" / "hơi dày"
     wants_fewer_stops = intent.pace == "relaxed" or any(
@@ -572,6 +795,22 @@ class ItineraryRefinementService:
         # 1. Trích xuất ý định cơ sở
         heuristic_intent = extract_intent_heuristics(request.user_query)
 
+        # Smart Candidate Retrieval: Bổ sung 3-5 candidates thực tế từ 853 quán sạch khớp ý định người dùng
+        supplemental_candidates = retrieve_intent_matching_candidates(
+            query=request.user_query,
+            origin_lat=request.origin.latitude,
+            origin_lon=request.origin.longitude,
+            dest_lat=request.destination.latitude,
+            dest_lon=request.destination.longitude,
+            current_stops=request.current_stops,
+            existing_candidates=request.candidate_pois,
+            limit=5,
+        )
+        if supplemental_candidates:
+            existing_ids = {c.poi_id for c in request.candidate_pois}
+            new_cands = [sc for sc in supplemental_candidates if sc.poi_id not in existing_ids]
+            request.candidate_pois = new_cands + request.candidate_pois
+
         # 2. Nếu Groq khả dụng, tạo structured refinement response
         if cfg.AI_PROVIDER == "groq" and self.llm_client.is_available():
             system_prompt = """Bạn là Chuyên gia Lập kế hoạch Hẹn hò và Tối ưu Lịch trình của CoupleLife AI tại TP. Hồ Chí Minh.
@@ -579,10 +818,12 @@ Nhiệm vụ: Phân tích mong muốn tự nhiên của người dùng, đánh g
 
 QUY TẮC CỐT LÕI (TUYỆT ĐỐI TUÂN THỦ - CHỐNG BỊA ĐẶT DỮ LIỆU):
 1. KHÔNG ĐƯỢC BỊA ĐẶT địa điểm, tên quán, tọa độ, hay ID.
-2. Mọi đề xuất 'replace_stop' thì `replacement_poi_id` và `replacement_poi_name` BẮT BUỘC phải lấy từ danh sách [CANDIDATE_POIS] được cung cấp và KHÔNG được trùng với điểm đã chọn.
+2. Mọi đề xuất 'add_stop' hoặc 'replace_stop' thì `replacement_poi_id` và `replacement_poi_name` BẮT BUỘC phải lấy từ danh sách [CANDIDATE_POIS] được cung cấp và KHÔNG được trùng với điểm đã chọn.
 3. Mọi đề xuất 'remove_stop' hoặc 'adjust_duration' thì `target_stop_id` và `target_stop_name` BẮT BUỘC phải lấy từ danh sách [CURRENT_STOPS].
 4. Đề xuất mang tính chất GỢI Ý ĐỂ NGƯỜI DÙNG DUYỆT (requires_user_approval: true). Không tự ý thay đổi dữ liệu ngầm.
-5. Định dạng trả về PHẢI là một JSON duy nhất theo cấu trúc:
+5. Nếu người dùng yêu cầu thêm món ăn/địa điểm cụ thể (ví dụ bánh canh, sushi, cafe...), hãy chọn đúng địa điểm trong [CANDIDATE_POIS] có tên hoặc loại hình khớp với yêu cầu đó. Tuyệt đối không chọn địa điểm không liên quan.
+6. Nếu trong [CANDIDATE_POIS] không có địa điểm nào phù hợp với món yêu cầu, hãy dùng type 'general_advice' để thông báo thành thật rằng không tìm thấy quán phù hợp dọc lộ trình, không được tự ý gán quán sai món.
+7. Định dạng trả về PHẢI là một JSON duy nhất theo cấu trúc:
 {
   "intent_analysis": {
     "vibe": ["nhẹ nhàng", "lãng mạn"],
@@ -604,12 +845,12 @@ QUY TẮC CỐT LÕI (TUYỆT ĐỐI TUÂN THỦ - CHỐNG BỊA ĐẶT DỮ LI�
       "type": "add_stop" | "remove_stop" | "replace_stop" | "adjust_duration" | "reorder_stops" | "general_advice",
       "target_stop_id": "ID từ CURRENT_STOPS nếu có",
       "target_stop_name": "Tên điểm bị tác động",
-      "replacement_poi_id": "ID từ CANDIDATE_POIS nếu type là replace_stop",
+      "replacement_poi_id": "ID từ CANDIDATE_POIS nếu type là add_stop hoặc replace_stop",
       "replacement_poi_name": "Tên điểm thay thế từ CANDIDATE_POIS",
       "proposed_duration_minutes": số phút ghé quán nếu type là adjust_duration,
       "reason": "Lý do vì sao đề xuất thay đổi này",
-      "benefit": "Lợi ích mang lại (VD: tiết kiệm 45 phút, đúng vibe cafe ngắm cảnh)",
-      "trade_off": "Điểm phải đánh đổi nếu có (VD: bỏ qua quán ăn ban đầu)",
+      "benefit": "Lợi ích mang lại (VD: tiết kiệm 45 phút, đúng món ăn mong muốn)",
+      "trade_off": "Điểm phải đánh đổi nếu có (VD: thời gian và chi phí tăng)",
       "requires_user_approval": true
     }
   ]

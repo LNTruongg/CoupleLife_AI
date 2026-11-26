@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
-from typing import Any, Optional
+from typing import Any, Dict, Optional, Tuple
 
 import config as cfg
 from schemas import ItineraryRefineResponse
+
+# Simple in-memory LRU cache to prevent re-querying Groq for identical requests (TTL: 300s, max: 50)
+_RESPONSE_CACHE: Dict[str, Tuple[float, ItineraryRefineResponse]] = {}
+_CACHE_TTL_SECONDS = 300.0
+_MAX_CACHE_SIZE = 50
 
 
 def _strict_schema(value: Any) -> Any:
@@ -91,6 +97,15 @@ class GroqItineraryProvider:
 
         self.last_error_code = None
         self.last_error_message = None
+
+        # Check in-memory cache first to save Groq rate limits
+        cache_key = hashlib.sha256((developer_prompt + "|||" + user_prompt).encode("utf-8")).hexdigest()
+        now = time.time()
+        if cache_key in _RESPONSE_CACHE:
+            ts, cached_resp = _RESPONSE_CACHE[cache_key]
+            if now - ts < _CACHE_TTL_SECONDS:
+                return cached_resp
+
         schema = _strict_schema(ItineraryRefineResponse.model_json_schema())
         request = {
             "model": self.model,
@@ -131,7 +146,12 @@ class GroqItineraryProvider:
                     self.last_error_message = "Groq returned no structured content."
                     return None
                 try:
-                    return ItineraryRefineResponse.model_validate(json.loads(content))
+                    result = ItineraryRefineResponse.model_validate(json.loads(content))
+                    # Store in cache
+                    if len(_RESPONSE_CACHE) >= _MAX_CACHE_SIZE:
+                        _RESPONSE_CACHE.pop(next(iter(_RESPONSE_CACHE)), None)
+                    _RESPONSE_CACHE[cache_key] = (now, result)
+                    return result
                 except (json.JSONDecodeError, TypeError, ValueError):
                     self.last_error_code = "INVALID_RESPONSE"
                     self.last_error_message = "Groq returned malformed or schema-invalid JSON."
@@ -143,7 +163,16 @@ class GroqItineraryProvider:
                     self.last_error_message = "Xác thực Groq API thất bại."
                     return None
                 if self._is_retryable(error) and attempt < self.max_retries:
-                    time.sleep(0.5 * (attempt + 1))
+                    # Respect Retry-After if present from headers, otherwise exponential backoff
+                    retry_after = None
+                    resp_obj = getattr(error, "response", None)
+                    if resp_obj and hasattr(resp_obj, "headers"):
+                        try:
+                            retry_after = float(resp_obj.headers.get("retry-after", ""))
+                        except (ValueError, TypeError):
+                            retry_after = None
+                    sleep_time = min(3.0, retry_after) if retry_after else min(3.0, 1.0 * (2 ** attempt))
+                    time.sleep(sleep_time)
                     continue
                 error_name = type(error).__name__
                 if "Timeout" in error_name:
@@ -160,7 +189,7 @@ class GroqItineraryProvider:
                     self.last_error_message = "Groq API temporarily unavailable."
                 else:
                     self.last_error_code = "PROVIDER_ERROR"
-                    self.last_error_message = "Groq itinerary refinement failed."
+                    self.last_error_message = f"Groq refinement error: {error}"
                 return None
         return None
 

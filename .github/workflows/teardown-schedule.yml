@@ -110,7 +110,7 @@ jobs:
         with:
           terraform_version: 1.10.0
 
-      - name: Pre-Teardown: Empty S3 Frontend Bucket
+      - name: "Pre-Teardown: Empty S3 Frontend Bucket"
         run: |
           echo "Emptying S3 bucket to allow clean Terraform destruction..."
           BUCKET="couplelife-frontend-prod-singapore"

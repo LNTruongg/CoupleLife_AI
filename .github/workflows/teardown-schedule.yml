@@ -1,4 +1,4 @@
-name: AWS 30-Day Lifecycle & Automated Teardown
+name: "AWS 30-Day Lifecycle & Automated Teardown"
 
 on:
   schedule:
@@ -34,7 +34,7 @@ env:
 
 jobs:
   lifecycle_monitor:
-    name: 30-Day Lifecycle & Budget Monitor
+    name: "30-Day Lifecycle & Budget Monitor"
     runs-on: ubuntu-latest
     outputs:
       days_elapsed: ${{ steps.lifecycle.outputs.days_elapsed }}

@@ -20,7 +20,7 @@ jobs:
   # STEP 1 — CONTINUOUS INTEGRATION (CI)
   # ==============================================================================
   ci-quality-and-build:
-    name: CI — Tests, Security & Docker Build
+    name: "CI — Tests, Security & Docker Build"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -42,7 +42,7 @@ jobs:
         run: |
           python -m pytest tests/ -v
 
-      - name: Security Scan — Secret & Dependency Check
+      - name: "Security Scan — Secret & Dependency Check"
         run: |
           echo "Checking for committed secrets or private keys..."
           if git log -n 5 --oneline | grep -iE "(secret|password|credential)" > /dev/null; then
@@ -61,7 +61,7 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install Frontend Dependencies & Build SPA
+      - name: "Install Frontend Dependencies & Build SPA"
         working-directory: frontend
         run: |
           npm ci
@@ -143,7 +143,7 @@ jobs:
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 
-      - name: Deploy Frontend to S3 & Invalidate CloudFront
+      - name: "Deploy Frontend to S3 & Invalidate CloudFront"
         env:
           S3_BUCKET: ${{ secrets.AWS_S3_FRONTEND_BUCKET }}
           CLOUDFRONT_ID: ${{ secrets.AWS_CLOUDFRONT_DISTRIBUTION_ID }}

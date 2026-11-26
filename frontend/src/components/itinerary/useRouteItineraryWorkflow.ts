@@ -753,7 +753,7 @@ export function useRouteItineraryWorkflow({
         };
       });
 
-    const candidatePoisPayload = items.map((item, idx) => ({
+    const candidatePoisPayload = items.slice(0, 15).map((item, idx) => ({
       poi_id: item.candidate.poi_id || item.selectionId || `cand-${idx}`,
       name: item.candidate.name || 'Địa điểm',
       category: item.candidate.category || 'general',

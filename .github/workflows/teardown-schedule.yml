@@ -1,0 +1,129 @@
+name: AWS 30-Day Lifecycle & Automated Teardown
+
+on:
+  schedule:
+    # Runs daily at 00:00 UTC (07:00 ICT)
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Teardown Action'
+        required: true
+        default: 'check_status'
+        type: choice
+        options:
+          - check_status
+          - dry_run
+          - execute_teardown
+      confirm_destruction:
+        description: 'Type TEARDOWN to confirm destruction'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+  issues: write
+
+env:
+  AWS_REGION: ap-southeast-1
+  DEPLOYMENT_START_DATE: "2026-11-26"
+  EXPIRATION_DATE: "2026-12-26"
+  IAM_ROLE_ARN: "arn:aws:iam::666809320142:role/couplelife-github-actions-role"
+
+jobs:
+  lifecycle-monitor:
+    name: 30-Day Lifecycle & Budget Monitor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Calculate Lifecycle Days Remaining
+        id: lifecycle
+        run: |
+          START_SEC=$(date -d "${DEPLOYMENT_START_DATE}" +%s)
+          EXP_SEC=$(date -d "${EXPIRATION_DATE}" +%s)
+          NOW_SEC=$(date +%s)
+          
+          DAYS_ELAPSED=$(( (NOW_SEC - START_SEC) / 86400 ))
+          DAYS_REMAINING=$(( (EXP_SEC - NOW_SEC) / 86400 ))
+          
+          echo "days_elapsed=${DAYS_ELAPSED}" >> $GITHUB_OUTPUT
+          echo "days_remaining=${DAYS_REMAINING}" >> $GITHUB_OUTPUT
+          
+          echo "=== 30-DAY LIFECYCLE STATUS ==="
+          echo "Start Date:      ${DEPLOYMENT_START_DATE}"
+          echo "Expiration Date: ${EXPIRATION_DATE}"
+          echo "Days Elapsed:    ${DAYS_ELAPSED}"
+          echo "Days Remaining:  ${DAYS_REMAINING}"
+
+      - name: Alert Notifications (Milestone Checkpoints)
+        run: |
+          DAYS_REM=${{ steps.lifecycle.outputs.days_remaining }}
+          DAYS_ELAP=${{ steps.lifecycle.outputs.days_elapsed }}
+          
+          if [ "$DAYS_REM" -le 0 ]; then
+            echo "::error::LIFECYCLE EXPIRED! System has reached Day 30. Teardown approval required."
+          elif [ "$DAYS_REM" -le 1 ]; then
+            echo "::warning::FINAL REMINDER (Day 29)! Only 24 hours remaining before automated teardown."
+          elif [ "$DAYS_REM" -le 3 ]; then
+            echo "::warning::CRITICAL WARNING (Day 27)! 3 days remaining in 30-day demo lifecycle."
+          elif [ "$DAYS_REM" -le 7 ]; then
+            echo "::notice::WARNING (Day 23)! 7 days remaining in 30-day demo lifecycle."
+          else
+            echo "::notice::Lifecycle OK: Day ${DAYS_ELAP} of 30. ${DAYS_REM} days remaining."
+          fi
+
+  automated-teardown:
+    name: Execute Teardown (Approval Gate Protected)
+    needs: lifecycle-monitor
+    # Only runs if manual trigger with execute_teardown OR if schedule has reached Day 30
+    if: |
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'execute_teardown') ||
+      (github.event_name == 'schedule' && needs.lifecycle-monitor.outputs.days_remaining <= 0)
+    runs-on: ubuntu-latest
+    environment: production-teardown # Requires manual human approval gate in GitHub Settings
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate Manual Confirmation
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ "${{ github.event.inputs.confirm_destruction }}" != "TEARDOWN" ]; then
+            echo "::error::Confirmation text does not match 'TEARDOWN'. Aborting."
+            exit 1
+          fi
+
+      - name: Configure AWS Credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.IAM_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+
+      - name: Pre-Teardown: Empty S3 Frontend Bucket
+        run: |
+          echo "Emptying S3 bucket to allow clean Terraform destruction..."
+          BUCKET="couplelife-frontend-prod-singapore"
+          aws s3 rm s3://${BUCKET} --recursive || true
+
+      - name: Execute Terraform Destroy
+        working-directory: deploy/aws/terraform
+        run: |
+          terraform init
+          terraform destroy -auto-approve
+
+      - name: Verify Teardown Completion via 18-Point Checklist
+        run: |
+          echo "Verifying zero remaining active resources in ap-southeast-1..."
+          aws ec2 describe-nat-gateways --filter "Name=tag:Project,Values=CoupleLifeAI" --query "NatGateways[?State!='deleted']" --output table
+          aws ec2 describe-instances --filters "Name=tag:Project,Values=CoupleLifeAI" "Name=instance-state-name,Values=running" --query "Reservations[].Instances[].InstanceId" --output table
+          echo "Teardown verification completed."

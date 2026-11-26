@@ -1,0 +1,80 @@
+services:
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: couplelife-ai-service
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    env_file:
+      - ./ai-service/.env
+    environment:
+      - PORT=8000
+      - EMBED_PROVIDER=cloudflare
+      - AI_PROVIDER=groq
+    networks:
+      - couplelife-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: couplelife-backend
+    restart: unless-stopped
+    ports:
+      - "8088:8080"
+    environment:
+      - PORT=8080
+      - ENV=development
+      - SECRET_KEY=couplelife_super_secret_jwt_key_2026_change_in_production
+      - INTERNAL_TOKEN=local_shared_internal_dev_token_2026
+      - AI_SERVICE_URL=http://ai-service:8000
+      - DATABASE_URL=sqlite:////app/data/couplelife.db
+      - ENABLE_LOCAL_ROUTE_PROXY=true
+      - ENABLE_LOCAL_ROUTE_POI_PROXY=true
+      - ENABLE_LOCAL_MULTI_WAYPOINT_PROXY=true
+      - ENABLE_LOCAL_ITINERARY_REFINE_PROXY=true
+      - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      ai-service:
+        condition: service_healthy
+    networks:
+      - couplelife-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: couplelife-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - couplelife-net
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:80/"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+networks:
+  couplelife-net:
+    driver: bridge

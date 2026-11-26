@@ -1,0 +1,32 @@
+{
+  "timestamp": "2026-11-21T18:52:17.078176+00:00",
+  "phase": "Phase 1 - POI ETL Ingestion",
+  "sources": [
+    {
+      "source": "restaurants_clean.csv",
+      "count": 853,
+      "tier": "tier_1_ranked"
+    },
+    {
+      "source": "restaurants_v1_sandbox.csv",
+      "inserted": 2219,
+      "updated": 853
+    }
+  ],
+  "total_records_inserted": 3072,
+  "total_records_updated": 853,
+  "total_places": 3072,
+  "completeness_summary": {
+    "total_places": 3072,
+    "coordinates_available_count": 3030,
+    "coordinates_available_pct": 98.63,
+    "price_available_count": 791,
+    "price_available_pct": 25.75,
+    "rating_available_count": 826,
+    "rating_available_pct": 26.89,
+    "opening_hours_available_count": 827,
+    "opening_hours_available_pct": 26.92,
+    "tier_1_ranked_count": 853,
+    "tier_2_discovery_count": 2219
+  }
+}

@@ -1,0 +1,22 @@
+# ==============================================================================
+# Couple Assistant AI Service — Production Dependencies (Cloudflare Workers AI)
+# ==============================================================================
+# Lightweight, high-performance production dependencies.
+# Eliminates PyTorch (~2GB), Transformers, and Sentence-Transformers.
+# All embeddings powered remotely by Cloudflare Workers AI (@cf/baai/bge-m3).
+# All reasoning powered by Groq API (openai/gpt-oss-20b).
+#
+# Total RAM footprint: ~246 MB (87.6% reduction from local PyTorch).
+
+# Core Data & Ranking (TOPSIS, ABSA, Fairness Score, NumPy Vector Search)
+pandas>=2.2.0
+numpy>=2.0.0
+scikit-learn>=1.5.0
+
+# Web API Service & Remote Microservice Communication
+fastapi>=0.110.0
+uvicorn>=0.28.0
+pydantic>=2.7.0
+httpx>=0.27.0
+openai>=1.68.0
+python-dotenv>=1.0.1

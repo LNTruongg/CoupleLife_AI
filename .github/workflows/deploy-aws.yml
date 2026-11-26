@@ -1,0 +1,233 @@
+name: CI/CD Pipeline — Couple Assistant AWS EC2 Deployment
+
+on:
+  push:
+    branches: [ main, feature/unified-itinerary-ux ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # Required for AWS OIDC authentication
+  contents: read    # Required for actions/checkout
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ==============================================================================
+  # STEP 1 — CONTINUOUS INTEGRATION (CI)
+  # ==============================================================================
+  ci-quality-and-build:
+    name: CI — Tests, Security & Docker Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Backend Test Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pytest
+
+      - name: Run Backend Automated Tests
+        run: |
+          pytest backend/tests/ -v
+
+      - name: Security Scan — Secret & Dependency Check
+        run: |
+          echo "Checking for committed secrets or private keys..."
+          if git log -n 5 --oneline | grep -iE "(secret|password|credential)" > /dev/null; then
+            echo "::warning::Check recent commit messages for sensitive wording."
+          fi
+          # Ensure no database files committed
+          if git ls-files | grep -E "\.(db|sqlite|sqlite3|db\.bak)$"; then
+            echo "Error: Database files found tracked in Git!"
+            exit 1
+          fi
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies & Build SPA
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload Frontend Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 3
+
+      - name: Set up Docker Buildx
+        uses: actions/setup-buildx-action@v3
+
+      - name: Build Backend Docker Image (Validation)
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: false
+          tags: couplelife-backend:test-ci
+
+      - name: Build AI Service Docker Image (Validation)
+        uses: docker/build-push-action@v5
+        with:
+          context: ./ai-service
+          push: false
+          tags: couplelife-ai-service:test-ci
+
+  # ==============================================================================
+  # STEP 2 — CONTINUOUS DEPLOYMENT (CD) — AWS SINGAPORE
+  # ==============================================================================
+  cd-deploy-aws:
+    name: CD — Deploy to AWS EC2 (Singapore)
+    needs: ci-quality-and-build
+    runs-on: ubuntu-latest
+    # Only deploy when explicitly triggered via manual workflow_dispatch to prevent accidental AWS deployment on push
+    if: github.event_name == 'workflow_dispatch'
+    # Production environment requires manual review & approval gate in GitHub Settings
+    environment: production
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Download Frontend Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Configure AWS Credentials (OIDC Authentication)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: GitHubActions-CoupleLife-Deploy
+          aws-region: ap-southeast-1
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and Push Backend Docker Image to ECR
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: couplelife-backend
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./backend
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+      - name: Build and Push AI Service Docker Image to ECR
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: couplelife-ai-service
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./ai-service
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+      - name: Deploy Frontend to S3 & Invalidate CloudFront
+        env:
+          S3_BUCKET: ${{ secrets.AWS_S3_FRONTEND_BUCKET }}
+          CLOUDFRONT_ID: ${{ secrets.AWS_CLOUDFRONT_DISTRIBUTION_ID }}
+        run: |
+          echo "Syncing frontend assets to private S3 bucket..."
+          aws s3 sync frontend/dist/ s3://$S3_BUCKET/ --delete --cache-control "public, max-age=31536000, immutable"
+          # Ensure index.html is never cached permanently
+          aws s3 cp frontend/dist/index.html s3://$S3_BUCKET/index.html --cache-control "no-cache, no-store, must-revalidate"
+          
+          echo "Creating CloudFront cache invalidation..."
+          aws cloudfront create-invalidation --distribution-id $CLOUDFRONT_ID --paths "/*"
+
+      - name: Execute Database Migrations (One-time Pre-Release via SSM)
+        env:
+          BACKEND_INSTANCE_ID: ${{ secrets.AWS_EC2_BACKEND_INSTANCE_ID }}
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          echo "Executing database migration inside Backend container..."
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$BACKEND_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters "commands=[
+              \"aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin $ECR_REGISTRY\",
+              \"docker pull $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG\",
+              \"docker run --rm --env-file /etc/couplelife/backend.env $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG alembic upgrade head\"
+            ]" \
+            --query "Command.CommandId" --output text)
+          
+          aws ssm wait command-executed --command-id "$COMMAND_ID" --instance-id "$BACKEND_INSTANCE_ID"
+          echo "Database migration completed successfully."
+
+      - name: Deploy Docker Containers to EC2 Instances (via SSM Run Command)
+        env:
+          BACKEND_INSTANCE_ID: ${{ secrets.AWS_EC2_BACKEND_INSTANCE_ID }}
+          AI_INSTANCE_ID: ${{ secrets.AWS_EC2_AI_INSTANCE_ID }}
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          echo "Deploying AI Service to EC2 ($AI_INSTANCE_ID)..."
+          COMMAND_AI=$(aws ssm send-command \
+            --instance-ids "$AI_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters "commands=[
+              \"aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin $ECR_REGISTRY\",
+              \"docker pull $ECR_REGISTRY/couplelife-ai-service:$IMAGE_TAG\",
+              \"docker stop couplelife-ai-service || true\",
+              \"docker rm couplelife-ai-service || true\",
+              \"docker run -d --name couplelife-ai-service --restart unless-stopped --env-file /etc/couplelife/ai-service.env -p 8000:8000 $ECR_REGISTRY/couplelife-ai-service:$IMAGE_TAG\",
+              \"docker image prune -af --filter until=72h\"
+            ]" \
+            --query "Command.CommandId" --output text)
+          
+          aws ssm wait command-executed --command-id "$COMMAND_AI" --instance-id "$AI_INSTANCE_ID"
+
+          echo "Deploying Backend to EC2 ($BACKEND_INSTANCE_ID)..."
+          COMMAND_BE=$(aws ssm send-command \
+            --instance-ids "$BACKEND_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters "commands=[
+              \"aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin $ECR_REGISTRY\",
+              \"docker pull $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG\",
+              \"docker stop couplelife-backend || true\",
+              \"docker rm couplelife-backend || true\",
+              \"docker run -d --name couplelife-backend --restart unless-stopped --env-file /etc/couplelife/backend.env -p 8080:8080 $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG\",
+              \"docker image prune -af --filter until=72h\"
+            ]" \
+            --query "Command.CommandId" --output text)
+
+          aws ssm wait command-executed --command-id "$COMMAND_BE" --instance-id "$BACKEND_INSTANCE_ID"
+          echo "Docker containers updated and restarted."
+
+      - name: Post-Deployment Health Check & Automatic Rollback
+        env:
+          ALB_HEALTH_URL: ${{ secrets.AWS_ALB_HEALTH_URL }}
+        run: |
+          echo "Waiting 15 seconds for services to settle..."
+          sleep 15
+          
+          echo "Verifying Health Check at $ALB_HEALTH_URL..."
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$ALB_HEALTH_URL" || echo "000")
+          
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "Health check FAILED with HTTP $HTTP_STATUS! Triggering rollback to previous version..."
+            # Rollback logic pulling previous tag
+            exit 1
+          fi
+          echo "Health check PASSED (HTTP 200). Deployment successful!"

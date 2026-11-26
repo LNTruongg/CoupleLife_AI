@@ -1,0 +1,295 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+html.dark, html.dark body {
+  background-color: #150F10;
+  color: #FAF2F0;
+  color-scheme: dark;
+}
+
+@theme {
+  /* Colors from DESIGN.md */
+  --color-obsidian: #000000;
+  --color-paper: #ffffff;
+  --color-charcoal: #2f2f2f;
+  --color-ash: #898989;
+  --color-fog: #dddddd;
+  --color-slate: #999999;
+
+  /* Warm Light Saigon Design Tokens */
+  --color-warm-bg: #FFF9F7;
+  --color-warm-surface: #FFFFFF;
+  --color-warm-secondary: #F9EEEB;
+  --color-warm-accent: #B83E4D;
+  --color-warm-accent-hover: #982E3D;
+  --color-warm-heading: #4D1F22;
+  --color-warm-body: #30282A;
+  --color-warm-border: #EBDAD7;
+  --color-warm-muted: #7A5E61;
+
+  /* Typography */
+  --font-serif: 'Playfair Display', Georgia, Cambria, 'Times New Roman', serif;
+  --font-sans: 'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-clarkson: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-clarkson-serif: 'Playfair Display', ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+
+  /* Border Radius Tokens */
+  --radius-cards: 16px;
+  --radius-pills: 100px;
+  --radius-inputs: 12px;
+  --radius-buttons: 8px;
+}
+
+/* Tối ưu hóa rendering dấu tiếng Việt và kerning cho tiêu đề */
+h1, h2, h3, h4, h5, h6, .font-serif {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root {
+  color-scheme: light;
+  font-family: var(--font-clarkson);
+  background-color: #FFF9F7;
+  color: #30282A;
+}
+
+html, body {
+  overflow-x: hidden;
+  max-width: 100vw;
+  background-color: #FFF9F7;
+  color: #30282A;
+}
+
+/* Ngăn iOS Safari tự động phóng to (auto-zoom) khi focus vào ô nhập liệu bằng cách đảm bảo computed font-size >= 16px */
+@media screen and (max-width: 767px) {
+  input[type="text"],
+  input[type="number"],
+  input[type="search"],
+  input[type="email"],
+  input[type="password"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Triệt tiêu 100% Native WebKit Media Controls / Play-Pause Overlay */
+video::-webkit-media-controls,
+video::-webkit-media-controls-panel,
+video::-webkit-media-controls-play-button,
+video::-webkit-media-controls-start-playback-button,
+video::-webkit-media-controls-overlay-play-button,
+video::-webkit-media-controls-enclosure {
+  display: none !important;
+  -webkit-appearance: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Utility to hide scrollbar for horizontal swipeable tracks */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom Scrollbar - Warm Rose Minimalist */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #FFF9F7;
+}
+::-webkit-scrollbar-thumb {
+  background: #EBDAD7;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B83E4D;
+}
+
+/* Smooth Lenis Scroll Integration */
+html.lenis, html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
+/* Keep the desktop route-POI grid item from contributing the list's max-content
+   height to the auto-sized row. The stretched item still fills the row sized by
+   the natural Selected Stops column; mobile stacking remains content-driven. */
+@media (min-width: 1024px) {
+  .route-poi-grid-item {
+    contain: size;
+  }
+}
+
+/* Typography styles according to DESIGN.md */
+.font-display-clarkson {
+  font-family: var(--font-clarkson);
+  font-weight: 300;
+  letter-spacing: -0.06em;
+  line-height: 0.95;
+}
+
+.font-serif-clarkson {
+  font-family: var(--font-clarkson-serif);
+}
+
+/* Dedicated Editorial Font Utilities */
+.font-jakarta {
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+.font-cormorant {
+  font-family: 'Cormorant Garamond', ui-serif, Georgia, Cambria, serif;
+}
+.font-playfair {
+  font-family: 'Playfair Display', ui-serif, Georgia, Cambria, serif;
+}
+.font-inter {
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+/* Buttons with 0px sharp radius */
+.btn-ghost-white {
+  background: transparent;
+  border: 1px solid #ffffff;
+  color: #ffffff;
+  border-radius: 0px;
+  padding: 14px 28px;
+  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  font-weight: 400;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.btn-ghost-white:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+.btn-filled-white {
+  background: #ffffff;
+  border: 1px solid #ffffff;
+  color: #000000;
+  border-radius: 0px;
+  padding: 12px 24px;
+  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  font-weight: 500;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.btn-filled-white:hover {
+  background: #dddddd;
+  border-color: #dddddd;
+}
+
+/* Pill Filter Tab with 100px radius */
+.pill-tab {
+  border-radius: 100px;
+  padding: 8px 18px;
+  font-size: 14px;
+  font-weight: 400;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+.pill-tab-inactive {
+  background: transparent;
+  color: #898989;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.pill-tab-inactive:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.pill-tab-active {
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #ffffff;
+  font-weight: 500;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Leaflet Map Attribution Styling - Warm Light Saigon Minimal */
+.leaflet-control-attribution {
+  font-size: 10px !important;
+  line-height: 1.4 !important;
+  background: rgba(255, 249, 247, 0.9) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #7A5E61 !important;
+  border: 1px solid #EBDAD7 !important;
+  border-radius: 6px !important;
+  padding: 3px 8px !important;
+  margin: 6px !important;
+  box-shadow: 0 1px 6px rgba(77, 31, 34, 0.08) !important;
+  max-width: calc(100% - 20px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.leaflet-control-attribution a {
+  color: #B83E4D !important;
+  text-decoration: none !important;
+  font-weight: 500 !important;
+}
+
+.leaflet-control-attribution a:hover {
+  text-decoration: underline !important;
+}
+
+/* 3D Card Flip Utilities for Tarot & Love Corner */
+.perspective {
+  perspective: 1200px;
+}
+.transform-style-3d {
+  transform-style: preserve-3d;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.35s ease-out forwards;
+}

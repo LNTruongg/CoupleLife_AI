@@ -1,0 +1,22 @@
+# ==============================================================================
+# CoupleLife AI — Terraform Deployment Variables Example
+# ==============================================================================
+
+aws_region         = "ap-southeast-1"
+project_name       = "CoupleLifeAI"
+environment        = "ProductionDemo"
+owner              = "ProjectOwner"
+created_at         = "2026-11-26"
+expires_at         = "2026-12-26"
+
+# Architecture Parameter: 1 for Production Demo ($123/mo), 2 for Multi-AZ Target ($166/mo)
+nat_gateway_count  = 1
+
+ec2_instance_type  = "t3.micro"
+db_instance_class  = "db.t3.micro"
+db_name            = "couplelife_db"
+db_username        = "couplelife_admin"
+
+budget_limit_usd   = 130.0
+notification_email = "your-email@example.com"
+domain_name        = ""

@@ -98,8 +98,8 @@ jobs:
     name: CD — Deploy to AWS EC2 (Singapore)
     needs: ci-quality-and-build
     runs-on: ubuntu-latest
-    # Deploy on manual workflow_dispatch or automated push to main branch
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    # Only deploy when explicitly triggered via manual workflow_dispatch to prevent accidental AWS deployment or red X on push
+    if: github.event_name == 'workflow_dispatch'
     # Production environment requires manual review & approval gate in GitHub Settings
     environment: production
     steps:

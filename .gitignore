@@ -73,6 +73,7 @@ data/*.db
 data/*.db.bak
 backend/data/*.db
 !data/seeds/
+!backend/data/seeds/
 
 # Tools & Binaries
 tools/

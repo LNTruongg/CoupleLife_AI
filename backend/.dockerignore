@@ -18,4 +18,5 @@ scratch
 *.db.bak
 **/*.db
 **/*.db.bak
-data/
+data/*.db
+data/*.sqlite*

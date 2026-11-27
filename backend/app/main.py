@@ -66,11 +66,19 @@ def _documentation_urls(environment: str) -> tuple[str | None, str | None, str |
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing CoupleLife AI Backend...")
-    try:
-        init_db()
-        logger.info("Database initialized successfully.")
-    except Exception as e:
-        logger.error("Error initializing DB (%s).", type(e).__name__)
+    auto_init_flag = os.getenv("AUTO_INIT_DB", "").strip().casefold()
+    is_prod = settings.ENV.strip().casefold() in {"production", "prod"}
+
+    # Ở môi trường production (hoặc khi AUTO_INIT_DB=false), tắt DDL tự động để tránh race condition khi nhiều EC2 cùng khởi động.
+    skip_auto_init = (auto_init_flag == "false") or (auto_init_flag != "true" and is_prod)
+    if skip_auto_init:
+        logger.info("Auto database init skipped in production (managed via external migrations).")
+    else:
+        try:
+            init_db()
+            logger.info("Database initialized successfully.")
+        except Exception as e:
+            logger.error("Error initializing DB (%s).", type(e).__name__)
     yield
     logger.info("CoupleLife AI Backend shutting down...")
 

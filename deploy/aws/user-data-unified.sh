@@ -36,7 +36,7 @@ echo "=== [5/7] Retrieve Secrets from AWS Secrets Manager ==="
 AWS_REGION="ap-southeast-1"
 ACCOUNT_ID="762948750428"
 ECR_REGISTRY="${ACCOUNT_ID}.dkr.ecr.ap-southeast-1.amazonaws.com"
-IMAGE_TAG="01b3de4"  # Target commit SHA; matched with ECR image tag
+IMAGE_TAG="${IMAGE_TAG:-44a8383}"  # Target commit SHA; matched with ECR image tag
 
 mkdir -p /etc/couplelife
 

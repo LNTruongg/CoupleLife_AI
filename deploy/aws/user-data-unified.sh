@@ -79,18 +79,12 @@ chmod 600 /etc/couplelife/backend.env
 echo "=== [6/7] Authenticate ECR & Pull Production Images ==="
 aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
-# Pull image with fallback
+# Pull production images by exact commit SHA tag
 AI_IMAGE="${ECR_REGISTRY}/couplelife-ai-service:${IMAGE_TAG}"
-if ! docker pull "$AI_IMAGE"; then
-  AI_IMAGE="${ECR_REGISTRY}/couplelife-ai-service:latest"
-  docker pull "$AI_IMAGE"
-fi
+docker pull "$AI_IMAGE"
 
 BE_IMAGE="${ECR_REGISTRY}/couplelife-backend:${IMAGE_TAG}"
-if ! docker pull "$BE_IMAGE"; then
-  BE_IMAGE="${ECR_REGISTRY}/couplelife-backend:latest"
-  docker pull "$BE_IMAGE"
-fi
+docker pull "$BE_IMAGE"
 
 echo "=== [7/7] Install & Start Systemd Units for Auto-Restart ==="
 

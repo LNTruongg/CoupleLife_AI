@@ -129,9 +129,9 @@ jobs:
           ECR_REPOSITORY: couplelife-backend
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./backend
+          # Use SHA commit tag only — ECR repository is IMMUTABLE (no 'latest' tag)
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG ./backend
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
-          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 
       - name: Build and Push AI Service Docker Image to ECR
         env:
@@ -139,32 +139,43 @@ jobs:
           ECR_REPOSITORY: couplelife-ai-service
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./ai-service
+          # Use SHA commit tag only — ECR repository is IMMUTABLE (no 'latest' tag)
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG ./ai-service
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
-          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 
       - name: "Deploy Frontend to S3 & Invalidate CloudFront"
         env:
-          S3_BUCKET: ${{ secrets.AWS_S3_FRONTEND_BUCKET }}
-          CLOUDFRONT_ID: ${{ secrets.AWS_CLOUDFRONT_DISTRIBUTION_ID }}
+          S3_BUCKET: ${{ secrets.AWS_S3_FRONTEND_BUCKET || 'couplelife-frontend-762948750428' }}
+          CLOUDFRONT_ID: ${{ secrets.AWS_CLOUDFRONT_DISTRIBUTION_ID || 'E1WLIFW7QBA3SY' }}
         run: |
           echo "Syncing frontend assets to private S3 bucket..."
           aws s3 sync frontend/dist/ s3://$S3_BUCKET/ --delete --cache-control "public, max-age=31536000, immutable"
           # Ensure index.html is never cached permanently
           aws s3 cp frontend/dist/index.html s3://$S3_BUCKET/index.html --cache-control "no-cache, no-store, must-revalidate"
           
-          echo "Creating CloudFront cache invalidation (if configured)..."
+          echo "Creating CloudFront cache invalidation..."
           if [ -n "$CLOUDFRONT_ID" ]; then aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_ID" --paths "/*" || true; fi
 
       - name: Execute Database Migrations (One-time Pre-Release via SSM)
         env:
-          BACKEND_INSTANCE_ID: ${{ secrets.AWS_EC2_BACKEND_INSTANCE_ID }}
+          ASG_NAME: CoupleLifeAI-ASG
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          echo "Executing database migration inside Backend container..."
+          echo "Finding one online instance from ASG for migration..."
+          TARGET_INSTANCE=$(aws autoscaling describe-auto-scaling-groups \
+            --auto-scaling-group-names "$ASG_NAME" \
+            --query "AutoScalingGroups[0].Instances[?LifecycleState=='InService'].InstanceId | [0]" \
+            --output text)
+          
+          if [ -z "$TARGET_INSTANCE" ] || [ "$TARGET_INSTANCE" == "None" ]; then
+            echo "Error: No InService instance found in $ASG_NAME"
+            exit 1
+          fi
+
+          echo "Executing database migration on $TARGET_INSTANCE..."
           COMMAND_ID=$(aws ssm send-command \
-            --instance-ids "$BACKEND_INSTANCE_ID" \
+            --instance-ids "$TARGET_INSTANCE" \
             --document-name "AWS-RunShellScript" \
             --parameters "commands=[
               \"aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin $ECR_REGISTRY\",
@@ -173,62 +184,44 @@ jobs:
             ]" \
             --query "Command.CommandId" --output text)
           
-          aws ssm wait command-executed --command-id "$COMMAND_ID" --instance-id "$BACKEND_INSTANCE_ID"
+          aws ssm wait command-executed --command-id "$COMMAND_ID" --instance-id "$TARGET_INSTANCE"
           echo "Database migration completed successfully."
 
-      - name: Deploy Docker Containers to EC2 Instances (via SSM Run Command)
+      - name: Deploy Docker Containers to ASG Instances (via SSM Run Command)
         env:
-          BACKEND_INSTANCE_ID: ${{ secrets.AWS_EC2_BACKEND_INSTANCE_ID }}
-          AI_INSTANCE_ID: ${{ secrets.AWS_EC2_AI_INSTANCE_ID }}
+          ASG_NAME: CoupleLifeAI-ASG
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          echo "Deploying AI Service to EC2 ($AI_INSTANCE_ID)..."
-          COMMAND_AI=$(aws ssm send-command \
-            --instance-ids "$AI_INSTANCE_ID" \
+          echo "Updating all EC2 instances in $ASG_NAME via SSM..."
+          COMMAND_ID=$(aws ssm send-command \
+            --targets "Key=tag:aws:autoscaling:groupName,Values=$ASG_NAME" \
             --document-name "AWS-RunShellScript" \
             --parameters "commands=[
               \"aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin $ECR_REGISTRY\",
               \"docker pull $ECR_REGISTRY/couplelife-ai-service:$IMAGE_TAG\",
-              \"docker stop couplelife-ai-service || true\",
-              \"docker rm couplelife-ai-service || true\",
-              \"docker run -d --name couplelife-ai-service --restart unless-stopped --env-file /etc/couplelife/ai-service.env -p 8000:8000 $ECR_REGISTRY/couplelife-ai-service:$IMAGE_TAG\",
-              \"docker image prune -af --filter until=72h\"
-            ]" \
-            --query "Command.CommandId" --output text)
-          
-          aws ssm wait command-executed --command-id "$COMMAND_AI" --instance-id "$AI_INSTANCE_ID"
-
-          echo "Deploying Backend to EC2 ($BACKEND_INSTANCE_ID)..."
-          COMMAND_BE=$(aws ssm send-command \
-            --instance-ids "$BACKEND_INSTANCE_ID" \
-            --document-name "AWS-RunShellScript" \
-            --parameters "commands=[
-              \"aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin $ECR_REGISTRY\",
               \"docker pull $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG\",
-              \"docker stop couplelife-backend || true\",
-              \"docker rm couplelife-backend || true\",
-              \"docker run -d --name couplelife-backend --restart unless-stopped --env-file /etc/couplelife/backend.env -p 8080:8080 $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG\",
+              \"sed -i 's/IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' /deploy/aws/user-data-unified.sh || true\",
+              \"systemctl restart couplelife-ai-service\",
+              \"systemctl restart couplelife-backend\",
               \"docker image prune -af --filter until=72h\"
             ]" \
             --query "Command.CommandId" --output text)
-
-          aws ssm wait command-executed --command-id "$COMMAND_BE" --instance-id "$BACKEND_INSTANCE_ID"
-          echo "Docker containers updated and restarted."
-
-      - name: Post-Deployment Health Check & Automatic Rollback
-        env:
-          ALB_HEALTH_URL: ${{ secrets.AWS_ALB_HEALTH_URL }}
-        run: |
-          echo "Waiting 15 seconds for services to settle..."
-          sleep 15
           
-          echo "Verifying Health Check at $ALB_HEALTH_URL..."
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$ALB_HEALTH_URL" || echo "000")
+          echo "Sent update command $COMMAND_ID to ASG instances."
+
+      - name: Post-Deployment Health Check
+        env:
+          HEALTH_URL: ${{ secrets.AWS_ALB_HEALTH_URL || 'https://d2e5dd7odfq09h.cloudfront.net/api/v1/health' }}
+        run: |
+          echo "Waiting 20 seconds for services to settle..."
+          sleep 20
+          
+          echo "Verifying Health Check at $HEALTH_URL..."
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL" || echo "000")
           
           if [ "$HTTP_STATUS" -ne 200 ]; then
-            echo "Health check FAILED with HTTP $HTTP_STATUS! Triggering rollback to previous version..."
-            # Rollback logic pulling previous tag
+            echo "Health check FAILED with HTTP $HTTP_STATUS!"
             exit 1
           fi
           echo "Health check PASSED (HTTP 200). Deployment successful!"

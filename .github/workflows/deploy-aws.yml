@@ -121,7 +121,7 @@ jobs:
       - name: Configure AWS Credentials (OIDC Authentication)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::762948750428:role/CoupleLifeAI-GitHubActions-DeployRole' }}
+          role-to-assume: arn:aws:iam::762948750428:role/CoupleLifeAI-GitHubActions-DeployRole
           role-session-name: GitHubActions-CoupleLife-Deploy
           aws-region: ap-southeast-1
 

@@ -136,8 +136,12 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
         run: |
           # Use SHA commit tag only — ECR repository is IMMUTABLE (no 'latest' tag)
-          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG ./backend
-          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          if aws ecr describe-images --repository-name $ECR_REPOSITORY --image-ids imageTag=$IMAGE_TAG >/dev/null 2>&1; then
+            echo "Image $IMAGE_TAG already exists in $ECR_REPOSITORY, skipping build and push."
+          else
+            docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG ./backend
+            docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          fi
 
       - name: Build and Push AI Service Docker Image to ECR
         env:
@@ -146,13 +150,17 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
         run: |
           # Use SHA commit tag only — ECR repository is IMMUTABLE (no 'latest' tag)
-          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG ./ai-service
-          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          if aws ecr describe-images --repository-name $ECR_REPOSITORY --image-ids imageTag=$IMAGE_TAG >/dev/null 2>&1; then
+            echo "Image $IMAGE_TAG already exists in $ECR_REPOSITORY, skipping build and push."
+          else
+            docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG ./ai-service
+            docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          fi
 
       - name: "Deploy Frontend to S3 & Invalidate CloudFront"
         env:
-          S3_BUCKET: ${{ secrets.AWS_S3_FRONTEND_BUCKET || 'couplelife-frontend-762948750428' }}
-          CLOUDFRONT_ID: ${{ secrets.AWS_CLOUDFRONT_DISTRIBUTION_ID || 'E1WLIFW7QBA3SY' }}
+          S3_BUCKET: couplelife-frontend-762948750428
+          CLOUDFRONT_ID: E1WLIFW7QBA3SY
         run: |
           echo "Syncing frontend assets to private S3 bucket..."
           aws s3 sync frontend/dist/ s3://$S3_BUCKET/ --delete --cache-control "public, max-age=31536000, immutable"
@@ -292,7 +300,7 @@ jobs:
 
       - name: Post-Deployment Resilient Health Check
         env:
-          HEALTH_URL: ${{ secrets.AWS_ALB_HEALTH_URL || 'https://d2e5dd7odfq09h.cloudfront.net/api/v1/health' }}
+          HEALTH_URL: https://d2e5dd7odfq09h.cloudfront.net/api/v1/health
         run: |
           echo "Verifying health check at $HEALTH_URL with retry mechanism..."
           MAX_RETRIES=6

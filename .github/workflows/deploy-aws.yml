@@ -257,7 +257,10 @@ jobs:
                 \"docker pull $ECR_REGISTRY/couplelife-ai-service:$IMAGE_TAG\",
                 \"docker pull $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG\",
                 \"sed -i 's/IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' /deploy/aws/user-data-unified.sh || true\",
-                \"BE_SEC=\$(aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id couplelife/production/backend --query SecretString --output text) && SU=\$(echo \\\"\$BE_SEC\\\" | jq -r .SMTP_USER) && SP=\$(echo \\\"\$BE_SEC\\\" | jq -r .SMTP_PASSWORD) && sed -i '/^SMTP_USER=/d' /etc/couplelife/backend.env && sed -i '/^SMTP_PASSWORD=/d' /etc/couplelife/backend.env && echo \\\"SMTP_USER=\$SU\\\" >> /etc/couplelife/backend.env && echo \\\"SMTP_PASSWORD=\$SP\\\" >> /etc/couplelife/backend.env || true\",
+                \"sed -i -E \\\"s|couplelife-backend:[^ \\\"]*|couplelife-backend:$IMAGE_TAG|g\\\" /etc/systemd/system/couplelife-backend.service || true\",
+                \"sed -i -E \\\"s|couplelife-ai-service:[^ \\\"]*|couplelife-ai-service:$IMAGE_TAG|g\\\" /etc/systemd/system/couplelife-ai-service.service || true\",
+                \"systemctl daemon-reload\",
+                \"BE_SEC=\$(aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id couplelife/production/backend --query SecretString --output text) && python3 -c \\\"import sys, json; d=json.loads(sys.argv[1]); open('/tmp/smtp.env', 'w').write(f'SMTP_USER={d.get(\\\\\\\"SMTP_USER\\\\\\\", \\\\\\\"\\\\\\\")}\\\\nSMTP_PASSWORD={d.get(\\\\\\\"SMTP_PASSWORD\\\\\\\", \\\\\\\"\\\\\\\")}\\\\n')\\\" \\\"\$BE_SEC\\\" && sed -i '/^SMTP_USER=/d' /etc/couplelife/backend.env && sed -i '/^SMTP_PASSWORD=/d' /etc/couplelife/backend.env && cat /tmp/smtp.env >> /etc/couplelife/backend.env && rm -f /tmp/smtp.env || true\",
                 \"systemctl restart couplelife-ai-service\",
                 \"systemctl restart couplelife-backend\",
                 \"docker image prune -af --filter until=72h\"
@@ -285,6 +288,9 @@ jobs:
                 --instance-ids "$INSTANCE_ID" \
                 --document-name "AWS-RunShellScript" \
                 --parameters "commands=[
+                  \"sed -i -E \\\"s|couplelife-backend:[^ \\\"]*|couplelife-backend:$PREV_TAG|g\\\" /etc/systemd/system/couplelife-backend.service || true\",
+                  \"sed -i -E \\\"s|couplelife-ai-service:[^ \\\"]*|couplelife-ai-service:$PREV_TAG|g\\\" /etc/systemd/system/couplelife-ai-service.service || true\",
+                  \"systemctl daemon-reload\",
                   \"docker pull $ECR_REGISTRY/couplelife-ai-service:$PREV_TAG || true\",
                   \"docker pull $ECR_REGISTRY/couplelife-backend:$PREV_TAG || true\",
                   \"systemctl restart couplelife-ai-service\",

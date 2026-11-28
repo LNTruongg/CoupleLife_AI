@@ -1,4 +1,4 @@
-name: "AWS 30-Day Lifecycle & Automated Teardown"
+name: "AWS 14-Day Lifecycle & Automated Teardown"
 
 on:
   schedule:
@@ -29,12 +29,12 @@ permissions:
 env:
   AWS_REGION: ap-southeast-1
   DEPLOYMENT_START_DATE: "2026-11-26"
-  EXPIRATION_DATE: "2026-12-26"
-  IAM_ROLE_ARN: "arn:aws:iam::666809320142:role/couplelife-github-actions-role"
+  EXPIRATION_DATE: "2026-12-10"
+  IAM_ROLE_ARN: "arn:aws:iam::762948750428:role/couplelife-github-actions-role"
 
 jobs:
   lifecycle_monitor:
-    name: "30-Day Lifecycle & Budget Monitor"
+    name: "14-Day Lifecycle & Budget Monitor"
     runs-on: ubuntu-latest
     outputs:
       days_elapsed: ${{ steps.lifecycle.outputs.days_elapsed }}
@@ -56,7 +56,7 @@ jobs:
           echo "days_elapsed=${DAYS_ELAPSED}" >> $GITHUB_OUTPUT
           echo "days_remaining=${DAYS_REMAINING}" >> $GITHUB_OUTPUT
           
-          echo "=== 30-DAY LIFECYCLE STATUS ==="
+          echo "=== 14-DAY LIFECYCLE STATUS ==="
           echo "Start Date:      ${DEPLOYMENT_START_DATE}"
           echo "Expiration Date: ${EXPIRATION_DATE}"
           echo "Days Elapsed:    ${DAYS_ELAPSED}"
@@ -68,21 +68,21 @@ jobs:
           DAYS_ELAP=${{ steps.lifecycle.outputs.days_elapsed }}
           
           if [ "$DAYS_REM" -le 0 ]; then
-            echo "::error::LIFECYCLE EXPIRED! System has reached Day 30. Teardown approval required."
+            echo "::error::LIFECYCLE EXPIRED! System has reached Day 14 (Target Deadline: 2026-12-10). Teardown approval required."
           elif [ "$DAYS_REM" -le 1 ]; then
-            echo "::warning::FINAL REMINDER (Day 29)! Only 24 hours remaining before automated teardown."
+            echo "::warning::FINAL REMINDER (Day 13)! Only 24 hours remaining before automated teardown (2026-12-10)."
           elif [ "$DAYS_REM" -le 3 ]; then
-            echo "::warning::CRITICAL WARNING (Day 27)! 3 days remaining in 30-day demo lifecycle."
+            echo "::warning::CRITICAL WARNING (Day 11)! 3 days remaining in 14-day demo lifecycle."
           elif [ "$DAYS_REM" -le 7 ]; then
-            echo "::notice::WARNING (Day 23)! 7 days remaining in 30-day demo lifecycle."
+            echo "::notice::HALFWAY CHECKPOINT (Day 7)! 7 days remaining in 14-day demo lifecycle."
           else
-            echo "::notice::Lifecycle OK: Day ${DAYS_ELAP} of 30. ${DAYS_REM} days remaining."
+            echo "::notice::Lifecycle OK: Day ${DAYS_ELAP} of 14. ${DAYS_REM} days remaining."
           fi
 
   automated_teardown:
     name: Execute Teardown (Approval Gate Protected)
     needs: lifecycle_monitor
-    # Only runs if manual trigger with execute_teardown OR if schedule has reached Day 30
+    # Only runs if manual trigger with execute_teardown OR if schedule has reached Day 14
     if: (github.event_name == 'workflow_dispatch' && inputs.action == 'execute_teardown') || (github.event_name == 'schedule' && needs.lifecycle_monitor.outputs.days_remaining < 1)
     runs-on: ubuntu-latest
     environment: production-teardown # Requires manual human approval gate in GitHub Settings
@@ -113,7 +113,7 @@ jobs:
       - name: "Pre-Teardown: Empty S3 Frontend Bucket"
         run: |
           echo "Emptying S3 bucket to allow clean Terraform destruction..."
-          BUCKET="couplelife-frontend-prod-singapore"
+          BUCKET="couplelife-frontend-762948750428"
           aws s3 rm s3://${BUCKET} --recursive || true
 
       - name: Execute Terraform Destroy

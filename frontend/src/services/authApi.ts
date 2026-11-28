@@ -133,3 +133,95 @@ export async function logoutAll(): Promise<void> {
     clearAccessToken();
   }
 }
+
+/**
+ * Yêu cầu mã OTP khôi phục mật khẩu gửi qua email thực tế.
+ */
+export async function forgotPassword(email: string): Promise<{ status: string; message: string }> {
+  const res = await fetch('/api/v1/auth/forgot-password', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    },
+    body: JSON.stringify({ email: email.trim().toLowerCase() })
+  });
+
+  const body = await res.json();
+  if (!res.ok) {
+    throw new Error(body?.detail || body?.message || 'Không thể gửi yêu cầu đặt lại mật khẩu.');
+  }
+  return body;
+}
+
+/**
+ * Xác thực mã OTP 6 chữ số và nhận reset token sử dụng 1 lần.
+ */
+export async function verifyOtp(email: string, otp: string): Promise<{ resetToken: string; expiresIn: number }> {
+  const res = await fetch('/api/v1/auth/verify-otp', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    },
+    body: JSON.stringify({ email: email.trim().toLowerCase(), otp: otp.trim() })
+  });
+
+  const body = await res.json();
+  if (!res.ok) {
+    throw new Error(body?.detail || body?.message || 'Mã xác thực không hợp lệ hoặc đã hết hạn.');
+  }
+  return body.data || body;
+}
+
+/**
+ * Yêu cầu gửi lại mã OTP (áp dụng cooldown 60 giây).
+ */
+export async function resendOtp(email: string): Promise<{ status: string; message: string }> {
+  const res = await fetch('/api/v1/auth/resend-otp', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    },
+    body: JSON.stringify({ email: email.trim().toLowerCase() })
+  });
+
+  const body = await res.json();
+  if (!res.ok) {
+    throw new Error(body?.detail || body?.message || 'Không thể gửi lại mã OTP vào lúc này.');
+  }
+  return body;
+}
+
+export interface ResetPasswordPayload {
+  email: string;
+  resetToken: string;
+  newPassword: string;
+  confirmPassword?: string;
+}
+
+/**
+ * Đặt lại mật khẩu mới với token xác thực đã được cấp.
+ */
+export async function resetPassword(payload: ResetPasswordPayload): Promise<{ status: string; message: string }> {
+  const res = await fetch('/api/v1/auth/reset-password', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    },
+    body: JSON.stringify({
+      email: payload.email.trim().toLowerCase(),
+      resetToken: payload.resetToken,
+      newPassword: payload.newPassword,
+      confirmPassword: payload.confirmPassword || payload.newPassword
+    })
+  });
+
+  const body = await res.json();
+  if (!res.ok) {
+    throw new Error(body?.detail || body?.message || 'Đặt lại mật khẩu không thành công.');
+  }
+  return body;
+}

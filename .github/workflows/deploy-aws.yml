@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      deploy_production:
+        description: 'Deploy to AWS Production (Singapore ap-southeast-1)'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   id-token: write   # Required for AWS OIDC authentication
@@ -39,6 +45,15 @@ jobs:
 
       - name: Run Backend Automated Tests
         working-directory: backend
+        run: |
+          python -m pytest tests/ -v
+
+      - name: Install AI Service Test Dependencies
+        run: |
+          pip install -r ai-service/requirements.txt pytest
+
+      - name: Run AI Service Automated Tests
+        working-directory: ai-service
         run: |
           python -m pytest tests/ -v
 
@@ -98,8 +113,8 @@ jobs:
     name: CD — Deploy to AWS EC2 (Singapore)
     needs: ci-quality-and-build
     runs-on: ubuntu-latest
-    # Only deploy when explicitly triggered via manual workflow_dispatch to prevent accidental AWS deployment or red X on push
-    if: github.event_name == 'workflow_dispatch'
+    # Automatically triggers on push to main OR manual trigger with deploy_production=true
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_production != false))
     # Production environment requires manual review & approval gate in GitHub Settings
     environment: production
     steps:
@@ -187,41 +202,127 @@ jobs:
           aws ssm wait command-executed --command-id "$COMMAND_ID" --instance-id "$TARGET_INSTANCE"
           echo "Database migration completed successfully."
 
-      - name: Deploy Docker Containers to ASG Instances (via SSM Run Command)
+      - name: Synchronize Launch Template & SSM Parameter for Scale-Out
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          LT_NAME: CoupleLifeAI-LT
+        run: |
+          echo "Updating SSM parameter /couplelife/production/image-tag with new commit SHA..."
+          aws ssm put-parameter \
+            --name "/couplelife/production/image-tag" \
+            --value "$IMAGE_TAG" \
+            --type "String" \
+            --overwrite || true
+
+          echo "Tagging Launch Template $LT_NAME with latest commit..."
+          LT_ID=$(aws ec2 describe-launch-templates --launch-template-names "$LT_NAME" --query "LaunchTemplates[0].LaunchTemplateId" --output text 2>/dev/null || echo "None")
+          if [ "$LT_ID" != "None" ] && [ -n "$LT_ID" ]; then
+            aws ec2 create-tags --resources "$LT_ID" --tags "Key=LatestDeployedCommit,Value=$IMAGE_TAG" || true
+          fi
+
+      - name: Deploy Docker Containers to ASG Instances (Zero-Downtime Rolling Update & Rollback)
         env:
           ASG_NAME: CoupleLifeAI-ASG
+          TG_ARN: arn:aws:elasticloadbalancing:ap-southeast-1:762948750428:targetgroup/CoupleLifeAI-TG/ef9263a80cfaef5e
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          echo "Updating all EC2 instances in $ASG_NAME via SSM..."
-          COMMAND_ID=$(aws ssm send-command \
-            --targets "Key=tag:aws:autoscaling:groupName,Values=$ASG_NAME" \
-            --document-name "AWS-RunShellScript" \
-            --parameters "commands=[
-              \"aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin $ECR_REGISTRY\",
-              \"docker pull $ECR_REGISTRY/couplelife-ai-service:$IMAGE_TAG\",
-              \"docker pull $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG\",
-              \"sed -i 's/IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' /deploy/aws/user-data-unified.sh || true\",
-              \"systemctl restart couplelife-ai-service\",
-              \"systemctl restart couplelife-backend\",
-              \"docker image prune -af --filter until=72h\"
-            ]" \
-            --query "Command.CommandId" --output text)
-          
-          echo "Sent update command $COMMAND_ID to ASG instances."
+          echo "Retrieving previous stable image tag for rollback protection..."
+          PREV_TAG=$(aws ssm get-parameter --name "/couplelife/production/image-tag" --query "Parameter.Value" --output text 2>/dev/null || echo "f4ab56c")
+          echo "Previous stable tag: $PREV_TAG. Deploying target commit tag: $IMAGE_TAG"
 
-      - name: Post-Deployment Health Check
+          INSTANCES=$(aws autoscaling describe-auto-scaling-groups \
+            --auto-scaling-group-names "$ASG_NAME" \
+            --query "AutoScalingGroups[0].Instances[?LifecycleState=='InService'].InstanceId" \
+            --output text)
+          
+          if [ -z "$INSTANCES" ] || [ "$INSTANCES" == "None" ]; then
+            echo "Error: No InService instances found in $ASG_NAME!"
+            exit 1
+          fi
+
+          INSTANCE_COUNT=$(echo "$INSTANCES" | wc -w)
+          echo "Found $INSTANCE_COUNT instances: $INSTANCES. Beginning zero-downtime rolling deployment..."
+
+          CURRENT_INDEX=1
+          for INSTANCE_ID in $INSTANCES; do
+            echo "=========================================================="
+            echo "[Node $CURRENT_INDEX / $INSTANCE_COUNT] Deploying $IMAGE_TAG to $INSTANCE_ID..."
+            echo "=========================================================="
+            
+            CMD_ID=$(aws ssm send-command \
+              --instance-ids "$INSTANCE_ID" \
+              --document-name "AWS-RunShellScript" \
+              --parameters "commands=[
+                \"aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin $ECR_REGISTRY\",
+                \"docker pull $ECR_REGISTRY/couplelife-ai-service:$IMAGE_TAG\",
+                \"docker pull $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG\",
+                \"sed -i 's/IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' /deploy/aws/user-data-unified.sh || true\",
+                \"BE_SEC=\$(aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id couplelife/production/backend --query SecretString --output text) && SU=\$(echo \\\"\$BE_SEC\\\" | jq -r .SMTP_USER) && SP=\$(echo \\\"\$BE_SEC\\\" | jq -r .SMTP_PASSWORD) && sed -i '/^SMTP_USER=/d' /etc/couplelife/backend.env && sed -i '/^SMTP_PASSWORD=/d' /etc/couplelife/backend.env && echo \\\"SMTP_USER=\$SU\\\" >> /etc/couplelife/backend.env && echo \\\"SMTP_PASSWORD=\$SP\\\" >> /etc/couplelife/backend.env || true\",
+                \"systemctl restart couplelife-ai-service\",
+                \"systemctl restart couplelife-backend\",
+                \"docker image prune -af --filter until=72h\"
+              ]" \
+              --query "Command.CommandId" --output text)
+            
+            aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "$INSTANCE_ID"
+            
+            echo "Verifying ALB Target Group health status for node $INSTANCE_ID..."
+            IS_HEALTHY=0
+            for attempt in $(seq 1 8); do
+              sleep 10
+              STATE=$(aws elbv2 describe-target-health --target-group-arn "$TG_ARN" --targets Id="$INSTANCE_ID" --query "TargetHealthDescriptions[0].TargetHealth.State" --output text 2>/dev/null || echo "unknown")
+              echo "Attempt $attempt: Instance $INSTANCE_ID status = $STATE"
+              if [ "$STATE" == "healthy" ]; then
+                IS_HEALTHY=1
+                echo "Instance $INSTANCE_ID is confirmed HEALTHY in ALB Target Group!"
+                break
+              fi
+            done
+
+            if [ "$IS_HEALTHY" -ne 1 ]; then
+              echo "CRITICAL: Instance $INSTANCE_ID failed health check! Initiating immediate ROLLBACK to $PREV_TAG..."
+              aws ssm send-command \
+                --instance-ids "$INSTANCE_ID" \
+                --document-name "AWS-RunShellScript" \
+                --parameters "commands=[
+                  \"docker pull $ECR_REGISTRY/couplelife-ai-service:$PREV_TAG || true\",
+                  \"docker pull $ECR_REGISTRY/couplelife-backend:$PREV_TAG || true\",
+                  \"systemctl restart couplelife-ai-service\",
+                  \"systemctl restart couplelife-backend\"
+                ]"
+              echo "Rollback command executed on $INSTANCE_ID. Aborting pipeline before affecting other nodes."
+              exit 1
+            fi
+
+            CURRENT_INDEX=$((CURRENT_INDEX + 1))
+          done
+          echo "Rolling deployment successfully completed across all $INSTANCE_COUNT nodes with ALB Healthy confirmation."
+
+      - name: Post-Deployment Resilient Health Check
         env:
           HEALTH_URL: ${{ secrets.AWS_ALB_HEALTH_URL || 'https://d2e5dd7odfq09h.cloudfront.net/api/v1/health' }}
         run: |
-          echo "Waiting 20 seconds for services to settle..."
-          sleep 20
-          
-          echo "Verifying Health Check at $HEALTH_URL..."
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL" || echo "000")
-          
-          if [ "$HTTP_STATUS" -ne 200 ]; then
-            echo "Health check FAILED with HTTP $HTTP_STATUS!"
+          echo "Verifying health check at $HEALTH_URL with retry mechanism..."
+          MAX_RETRIES=6
+          RETRY_DELAY=10
+          SUCCESS=0
+
+          for i in $(seq 1 $MAX_RETRIES); do
+            echo "Health check attempt $i of $MAX_RETRIES..."
+            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL" || echo "000")
+            if [ "$HTTP_STATUS" -eq 200 ]; then
+              echo "Health check PASSED with HTTP 200 on attempt $i!"
+              SUCCESS=1
+              break
+            else
+              echo "Health check returned HTTP $HTTP_STATUS. Retrying in ${RETRY_DELAY}s..."
+              sleep $RETRY_DELAY
+            fi
+          done
+
+          if [ "$SUCCESS" -ne 1 ]; then
+            echo "Error: Health check FAILED after $MAX_RETRIES attempts (Last HTTP: $HTTP_STATUS)."
             exit 1
           fi
-          echo "Health check PASSED (HTTP 200). Deployment successful!"
+          echo "Deployment verified live and healthy!"

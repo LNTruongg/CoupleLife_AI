@@ -36,7 +36,9 @@ echo "=== [5/7] Retrieve Secrets from AWS Secrets Manager ==="
 AWS_REGION="ap-southeast-1"
 ACCOUNT_ID="762948750428"
 ECR_REGISTRY="${ACCOUNT_ID}.dkr.ecr.ap-southeast-1.amazonaws.com"
-IMAGE_TAG="${IMAGE_TAG:-f4ab56c}"  # Target commit SHA; matched with ECR image tag
+# Dynamically fetch latest deployed image tag from SSM parameter store (synced by CI/CD); fallback to default
+IMAGE_TAG=$(aws ssm get-parameter --region "$AWS_REGION" --name "/couplelife/production/image-tag" --query "Parameter.Value" --output text 2>/dev/null || echo "${IMAGE_TAG:-f4ab56c}")
+
 
 mkdir -p /etc/couplelife
 
@@ -73,6 +75,12 @@ ENABLE_LOCAL_ROUTE_POI_PROXY=true
 ENABLE_LOCAL_MULTI_WAYPOINT_PROXY=true
 ENABLE_LOCAL_ITINERARY_REFINE_PROXY=true
 CORS_ORIGINS=$(echo "$BE_SECRETS_JSON" | jq -r .CORS_ORIGINS)
+SMTP_HOST=$(echo "$BE_SECRETS_JSON" | jq -r '.SMTP_HOST // "smtp.gmail.com"')
+SMTP_PORT=$(echo "$BE_SECRETS_JSON" | jq -r '.SMTP_PORT // "587"')
+SMTP_USER=$(echo "$BE_SECRETS_JSON" | jq -r '.SMTP_USER // ""')
+SMTP_PASSWORD=$(echo "$BE_SECRETS_JSON" | jq -r '.SMTP_PASSWORD // ""')
+SMTP_FROM_EMAIL=$(echo "$BE_SECRETS_JSON" | jq -r '.SMTP_FROM_EMAIL // ""')
+SMTP_FROM_NAME=$(echo "$BE_SECRETS_JSON" | jq -r '.SMTP_FROM_NAME // "CoupleLife AI"')
 EOF
 chmod 600 /etc/couplelife/backend.env
 

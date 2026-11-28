@@ -100,6 +100,17 @@ class Settings(BaseSettings):
     MAX_ROUTE_CORRIDOR_RADIUS_METERS: float = 50000.0
     ROUTE_POI_DEFAULT_LIMIT: int = 50
 
+    # SMTP / Email Configuration for OTP & Password Recovery
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USER: str = os.getenv("SMTP_USER", "")
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", os.getenv("GMAIL_APP_PASSWORD", ""))
+    SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "")
+    SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "CoupleLife AI")
+    SMTP_TLS: bool = os.getenv("SMTP_TLS", "true").lower() in ("true", "1", "yes")
+    SMTP_SSL: bool = os.getenv("SMTP_SSL", "false").lower() in ("true", "1", "yes")
+
+
     @model_validator(mode="after")
     def validate_production_secret_key(self):
         """Reject the development fallback when running in production."""

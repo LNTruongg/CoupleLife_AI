@@ -1,9 +1,12 @@
 """Authentication Router for CoupleLife AI Backend.
 Supports register, login, token refresh rotation, me, single-device logout, and multi-device logout-all.
 """
+import hmac
+import hashlib
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, status, Request, Response, BackgroundTasks
 from sqlalchemy.orm import Session
 
 try:
@@ -16,7 +19,7 @@ try:
         generate_refresh_token,
         hash_token,
     )
-    from backend.app.models.user import User, UserSession
+    from backend.app.models.user import User, UserSession, PasswordResetOTP
     from backend.app.schemas.auth import (
         RegisterRequest,
         LoginRequest,
@@ -25,7 +28,14 @@ try:
         AuthData,
         UserResponse,
         MessageResponse,
+        ForgotPasswordRequest,
+        VerifyOTPRequest,
+        ResendOTPRequest,
+        ResetPasswordRequest,
+        VerifyOTPResponse,
+        VerifyOTPData,
     )
+    from backend.app.services.email_service import send_password_reset_email
     from backend.app.api.deps import get_current_user
 except ImportError:
     from app.core.config import settings
@@ -37,7 +47,7 @@ except ImportError:
         generate_refresh_token,
         hash_token,
     )
-    from app.models.user import User, UserSession
+    from app.models.user import User, UserSession, PasswordResetOTP
     from app.schemas.auth import (
         RegisterRequest,
         LoginRequest,
@@ -46,7 +56,14 @@ except ImportError:
         AuthData,
         UserResponse,
         MessageResponse,
+        ForgotPasswordRequest,
+        VerifyOTPRequest,
+        ResendOTPRequest,
+        ResetPasswordRequest,
+        VerifyOTPResponse,
+        VerifyOTPData,
     )
+    from app.services.email_service import send_password_reset_email
     from app.api.deps import get_current_user
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -454,3 +471,324 @@ def logout_all(
         status="success",
         message="Đã đăng xuất khỏi tất cả thiết bị."
     )
+
+
+def _hash_otp_or_token(raw_value: str) -> str:
+    """Compute HMAC-SHA256 hash using application SECRET_KEY to prevent plaintext leaks."""
+    secret = getattr(settings, "SECRET_KEY", "couplelife-otp-secret").encode("utf-8")
+    return hmac.new(secret, raw_value.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _generate_6digit_otp() -> str:
+    """Generate cryptographically secure 6-digit numeric OTP."""
+    code = secrets.randbelow(1_000_000)
+    return f"{code:06d}"
+
+
+@router.post("/forgot-password", response_model=MessageResponse)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    """Initiate password recovery by sending a 6-digit OTP to the registered email address.
+    Protects against email enumeration by returning a generic success message even if email is not found.
+    Rate limits OTP generation to prevent spam abuse.
+    """
+    clean_email = payload.email.strip().lower()
+    user = db.query(User).filter(User.email == clean_email).first()
+
+    # Generic success message for email enumeration protection
+    success_msg = "Nếu email tồn tại trong hệ thống, mã xác nhận OTP đã được gửi đến hộp thư của bạn."
+
+    if not user or not user.is_active or user.status == "banned":
+        # Do not leak user existence; return generic message
+        return MessageResponse(status="success", message=success_msg)
+
+    now = datetime.now(timezone.utc)
+
+    # Check 60-second cooldown on existing active OTP
+    active_otp = db.query(PasswordResetOTP).filter(
+        PasswordResetOTP.email == clean_email,
+        PasswordResetOTP.is_used == False,
+    ).order_by(PasswordResetOTP.created_at.desc()).first()
+
+    if active_otp and active_otp.resend_available_at:
+        resend_time = active_otp.resend_available_at
+        if resend_time.tzinfo is None:
+            resend_time = resend_time.replace(tzinfo=timezone.utc)
+        if now < resend_time:
+            remaining = max(1, int((resend_time - now).total_seconds()))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Vui lòng đợi {remaining} giây trước khi yêu cầu mã OTP mới."
+            )
+
+    # Rate limiting: max 5 requests per 15 minutes
+    window_start = now - timedelta(minutes=15)
+    recent_count = db.query(PasswordResetOTP).filter(
+        PasswordResetOTP.email == clean_email,
+        PasswordResetOTP.created_at >= window_start
+    ).count()
+
+    if recent_count >= 5:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Bạn đã yêu cầu gửi mã quá nhiều lần. Vui lòng thử lại sau 15 phút."
+        )
+
+    # Invalidate previous unused OTPs
+    db.query(PasswordResetOTP).filter(
+        PasswordResetOTP.email == clean_email,
+        PasswordResetOTP.is_used == False
+    ).update({"is_used": True})
+
+    # Generate 6-digit OTP and HMAC hash
+    otp_code = _generate_6digit_otp()
+    otp_hash = _hash_otp_or_token(otp_code)
+
+    otp_record = PasswordResetOTP(
+        email=clean_email,
+        otp_hash=otp_hash,
+        attempts=0,
+        is_used=False,
+        expires_at=now + timedelta(minutes=5),
+        resend_available_at=now + timedelta(seconds=60),
+    )
+    db.add(otp_record)
+    db.commit()
+
+    # Dispatch email in background task
+    background_tasks.add_task(send_password_reset_email, clean_email, otp_code)
+
+    return MessageResponse(
+        status="success",
+        message=success_msg
+    )
+
+
+@router.post("/verify-otp", response_model=VerifyOTPResponse)
+def verify_otp(
+    payload: VerifyOTPRequest,
+    db: Session = Depends(get_db)
+):
+    """Verify 6-digit OTP code and issue a short-lived single-use reset token.
+    Enforces 5-attempt limit and 5-minute expiration window.
+    """
+    clean_email = payload.email.strip().lower()
+    clean_otp = payload.otp.strip()
+
+    now = datetime.now(timezone.utc)
+
+    otp_record = db.query(PasswordResetOTP).filter(
+        PasswordResetOTP.email == clean_email,
+        PasswordResetOTP.is_used == False
+    ).order_by(PasswordResetOTP.created_at.desc()).first()
+
+    if not otp_record:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mã OTP không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu mã mới."
+        )
+
+    exp_time = otp_record.expires_at
+    if exp_time.tzinfo is None:
+        exp_time = exp_time.replace(tzinfo=timezone.utc)
+
+    if now > exp_time:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mã OTP đã hết hạn (quá 5 phút). Vui lòng yêu cầu mã mới."
+        )
+
+    if otp_record.attempts >= 5:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bạn đã nhập sai mã OTP quá 5 lần. Mã đã bị vô hiệu hóa, vui lòng yêu cầu mã mới."
+        )
+
+    # Check OTP hash constant-time
+    provided_hash = _hash_otp_or_token(clean_otp)
+    if not hmac.compare_digest(otp_record.otp_hash, provided_hash):
+        otp_record.attempts += 1
+        db.commit()
+        remaining_attempts = max(0, 5 - otp_record.attempts)
+        if remaining_attempts == 0:
+            otp_record.is_used = True
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Bạn đã nhập sai mã OTP 5 lần. Vui lòng yêu cầu mã mới."
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Mã OTP không chính xác. Bạn còn {remaining_attempts} lần thử."
+        )
+
+    # OTP verified! Generate single-use reset token (10 min expiry)
+    raw_reset_token = secrets.token_urlsafe(32)
+    reset_token_hash = _hash_otp_or_token(raw_reset_token)
+
+    otp_record.is_used = True
+    otp_record.reset_token_hash = reset_token_hash
+    otp_record.reset_token_expires_at = now + timedelta(minutes=10)
+    db.commit()
+
+    return VerifyOTPResponse(
+        status="success",
+        message="Xác thực mã OTP thành công. Vui lòng thiết lập mật khẩu mới.",
+        data=VerifyOTPData(
+            reset_token=raw_reset_token,
+            expires_in=600
+        )
+    )
+
+
+@router.post("/resend-otp", response_model=MessageResponse)
+def resend_otp(
+    payload: ResendOTPRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db)
+):
+    """Resend a fresh OTP code with strict 60-second cooldown enforcement."""
+    clean_email = payload.email.strip().lower()
+    now = datetime.now(timezone.utc)
+
+    # Check cooldown on latest OTP
+    latest_otp = db.query(PasswordResetOTP).filter(
+        PasswordResetOTP.email == clean_email
+    ).order_by(PasswordResetOTP.created_at.desc()).first()
+
+    if latest_otp and latest_otp.resend_available_at:
+        resend_time = latest_otp.resend_available_at
+        if resend_time.tzinfo is None:
+            resend_time = resend_time.replace(tzinfo=timezone.utc)
+        if now < resend_time:
+            remaining = max(1, int((resend_time - now).total_seconds()))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Vui lòng đợi {remaining} giây trước khi yêu cầu gửi lại mã."
+            )
+
+    # Generic response message
+    success_msg = "Mã xác nhận OTP mới đã được gửi đến hộp thư của bạn."
+
+    user = db.query(User).filter(User.email == clean_email).first()
+    if not user or not user.is_active or user.status == "banned":
+        return MessageResponse(status="success", message=success_msg)
+
+    # Invalidate previous unused OTPs
+    db.query(PasswordResetOTP).filter(
+        PasswordResetOTP.email == clean_email,
+        PasswordResetOTP.is_used == False
+    ).update({"is_used": True})
+
+    otp_code = _generate_6digit_otp()
+    otp_hash = _hash_otp_or_token(otp_code)
+
+    otp_record = PasswordResetOTP(
+        email=clean_email,
+        otp_hash=otp_hash,
+        attempts=0,
+        is_used=False,
+        expires_at=now + timedelta(minutes=5),
+        resend_available_at=now + timedelta(seconds=60),
+    )
+    db.add(otp_record)
+    db.commit()
+
+    background_tasks.add_task(send_password_reset_email, clean_email, otp_code)
+
+    return MessageResponse(
+        status="success",
+        message=success_msg
+    )
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+def reset_password(
+    payload: ResetPasswordRequest,
+    response: Response,
+    db: Session = Depends(get_db)
+):
+    """Complete password reset using verified reset token.
+    Hashes new password with bcrypt, revokes ALL existing user sessions across devices,
+    and invalidates the reset token immediately.
+    """
+    clean_email = payload.email.strip().lower()
+    raw_token = payload.reset_token.strip()
+    new_password = payload.new_password
+
+    if len(new_password) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới phải có tối thiểu 8 ký tự."
+        )
+
+    if payload.confirm_password and payload.confirm_password != new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu xác nhận không trùng khớp."
+        )
+
+    now = datetime.now(timezone.utc)
+    token_hash = _hash_otp_or_token(raw_token)
+
+    otp_record = db.query(PasswordResetOTP).filter(
+        PasswordResetOTP.email == clean_email,
+        PasswordResetOTP.reset_token_hash == token_hash
+    ).first()
+
+    if not otp_record or not otp_record.reset_token_expires_at:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Phiên đặt lại mật khẩu không hợp lệ hoặc đã được sử dụng. Vui lòng thử lại từ đầu."
+        )
+
+    token_exp = otp_record.reset_token_expires_at
+    if token_exp.tzinfo is None:
+        token_exp = token_exp.replace(tzinfo=timezone.utc)
+
+    if now > token_exp:
+        otp_record.reset_token_hash = None
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Phiên đặt lại mật khẩu đã hết hạn. Vui lòng thử lại từ đầu."
+        )
+
+    user = db.query(User).filter(User.email == clean_email).first()
+    if not user or not user.is_active or user.status == "banned":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tài khoản không tồn tại hoặc đã bị khóa."
+        )
+
+    # Invalidate reset token immediately (single-use)
+    otp_record.reset_token_hash = None
+    otp_record.reset_token_expires_at = now
+
+    # Hash new password with bcrypt
+    user.password_hash = hash_password(new_password)
+
+    # Revoke ALL existing active user sessions across all devices
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.is_revoked == False
+    ).update({"is_revoked": True})
+
+    db.commit()
+
+    # Clear current cookie if caller had one
+    _clear_refresh_cookie(response)
+
+    return MessageResponse(
+        status="success",
+        message="Đặt lại mật khẩu thành công! Tất cả phiên làm việc cũ đã được thu hồi. Vui lòng đăng nhập bằng mật khẩu mới."
+    )
+

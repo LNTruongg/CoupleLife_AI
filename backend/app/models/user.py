@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 from sqlalchemy import (
-    Column, String, Boolean, DateTime, ForeignKey, Index, Text
+    Column, String, Boolean, DateTime, ForeignKey, Index, Text, Integer
 )
 from sqlalchemy.orm import relationship
 
@@ -70,3 +70,28 @@ class UserSession(Base):
     __table_args__ = (
         Index("idx_user_sessions_lookup", "token_hash", "is_revoked"),
     )
+
+
+class PasswordResetOTP(Base):
+    """Temporary OTP codes and single-use reset tokens for password recovery.
+    Uses HMAC-SHA256 hashed secrets for zero plaintext storage and shared DB persistence across HA nodes.
+    """
+    __tablename__ = "password_reset_otps"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()), index=True)
+    email = Column(String(255), index=True, nullable=False)
+    otp_hash = Column(String(64), index=True, nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    is_used = Column(Boolean, nullable=False, default=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    reset_token_hash = Column(String(64), nullable=True, index=True)
+    reset_token_expires_at = Column(DateTime(timezone=True), nullable=True)
+    resend_available_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+    __table_args__ = (
+        Index("idx_otp_email_lookup", "email", "is_used"),
+        Index("idx_otp_reset_lookup", "reset_token_hash", "is_used"),
+    )
+

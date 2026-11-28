@@ -79,7 +79,7 @@ jobs:
       - name: "Install Frontend Dependencies & Build SPA"
         working-directory: frontend
         run: |
-          npm ci
+          npm ci || npm install
           npm run build
 
       - name: Upload Frontend Artifact

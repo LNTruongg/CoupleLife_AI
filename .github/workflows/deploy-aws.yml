@@ -243,6 +243,9 @@ jobs:
           INSTANCE_COUNT=$(echo "$INSTANCES" | wc -w)
           echo "Found $INSTANCE_COUNT instances: $INSTANCES. Beginning zero-downtime rolling deployment..."
 
+          DEPLOY_B64=$(base64 -w 0 deploy/aws/scripts/rolling-deploy-node.sh)
+          ROLLBACK_B64=$(base64 -w 0 deploy/aws/scripts/rolling-rollback-node.sh)
+
           CURRENT_INDEX=1
           for INSTANCE_ID in $INSTANCES; do
             echo "=========================================================="
@@ -252,26 +255,23 @@ jobs:
             CMD_ID=$(aws ssm send-command \
               --instance-ids "$INSTANCE_ID" \
               --document-name "AWS-RunShellScript" \
-              --parameters "commands=[
-                \"aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin $ECR_REGISTRY\",
-                \"docker pull $ECR_REGISTRY/couplelife-ai-service:$IMAGE_TAG\",
-                \"docker pull $ECR_REGISTRY/couplelife-backend:$IMAGE_TAG\",
-                \"sed -i 's/IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' /deploy/aws/user-data-unified.sh || true\",
-                \"sed -i -E \\\"s|couplelife-backend:[^ \\\"]*|couplelife-backend:$IMAGE_TAG|g\\\" /etc/systemd/system/couplelife-backend.service || true\",
-                \"sed -i -E \\\"s|couplelife-ai-service:[^ \\\"]*|couplelife-ai-service:$IMAGE_TAG|g\\\" /etc/systemd/system/couplelife-ai-service.service || true\",
-                \"systemctl daemon-reload\",
-                \"BE_SEC=\$(aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id couplelife/production/backend --query SecretString --output text) && python3 -c \\\"import sys, json; d=json.loads(sys.argv[1]); open('/tmp/smtp.env', 'w').write(f'SMTP_USER={d.get(\\\\\\\"SMTP_USER\\\\\\\", \\\\\\\"\\\\\\\")}\\\\nSMTP_PASSWORD={d.get(\\\\\\\"SMTP_PASSWORD\\\\\\\", \\\\\\\"\\\\\\\")}\\\\n')\\\" \\\"\$BE_SEC\\\" && sed -i '/^SMTP_USER=/d' /etc/couplelife/backend.env && sed -i '/^SMTP_PASSWORD=/d' /etc/couplelife/backend.env && cat /tmp/smtp.env >> /etc/couplelife/backend.env && rm -f /tmp/smtp.env || true\",
-                \"systemctl restart couplelife-ai-service\",
-                \"systemctl restart couplelife-backend\",
-                \"docker image prune -af --filter until=72h\"
-              ]" \
+              --parameters "commands=[\"echo $DEPLOY_B64 | base64 -d | bash -s -- $IMAGE_TAG $PREV_TAG\"]" \
               --query "Command.CommandId" --output text)
             
+            echo "Waiting for node deployment execution (SSM Command: $CMD_ID)..."
             aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "$INSTANCE_ID"
+            
+            CMD_STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query "Status" --output text 2>/dev/null || echo "Unknown")
+            echo "Node deployment command finished with status: $CMD_STATUS"
+            if [ "$CMD_STATUS" != "Success" ]; then
+              echo "Error: Deployment command on $INSTANCE_ID failed with status $CMD_STATUS!"
+              aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query "StandardErrorContent" --output text || true
+              exit 1
+            fi
             
             echo "Verifying ALB Target Group health status for node $INSTANCE_ID..."
             IS_HEALTHY=0
-            for attempt in $(seq 1 8); do
+            for attempt in $(seq 1 12); do
               sleep 10
               STATE=$(aws elbv2 describe-target-health --target-group-arn "$TG_ARN" --targets Id="$INSTANCE_ID" --query "TargetHealthDescriptions[0].TargetHealth.State" --output text 2>/dev/null || echo "unknown")
               echo "Attempt $attempt: Instance $INSTANCE_ID status = $STATE"
@@ -287,15 +287,7 @@ jobs:
               aws ssm send-command \
                 --instance-ids "$INSTANCE_ID" \
                 --document-name "AWS-RunShellScript" \
-                --parameters "commands=[
-                  \"sed -i -E \\\"s|couplelife-backend:[^ \\\"]*|couplelife-backend:$PREV_TAG|g\\\" /etc/systemd/system/couplelife-backend.service || true\",
-                  \"sed -i -E \\\"s|couplelife-ai-service:[^ \\\"]*|couplelife-ai-service:$PREV_TAG|g\\\" /etc/systemd/system/couplelife-ai-service.service || true\",
-                  \"systemctl daemon-reload\",
-                  \"docker pull $ECR_REGISTRY/couplelife-ai-service:$PREV_TAG || true\",
-                  \"docker pull $ECR_REGISTRY/couplelife-backend:$PREV_TAG || true\",
-                  \"systemctl restart couplelife-ai-service\",
-                  \"systemctl restart couplelife-backend\"
-                ]"
+                --parameters "commands=[\"echo $ROLLBACK_B64 | base64 -d | bash -s -- $PREV_TAG\"]"
               echo "Rollback command executed on $INSTANCE_ID. Aborting pipeline before affecting other nodes."
               exit 1
             fi

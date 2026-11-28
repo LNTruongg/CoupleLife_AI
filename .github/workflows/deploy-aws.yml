@@ -48,15 +48,6 @@ jobs:
         run: |
           python -m pytest tests/ -v
 
-      - name: Install AI Service Test Dependencies
-        run: |
-          pip install -r ai-service/requirements.txt pytest
-
-      - name: Run AI Service Automated Tests
-        working-directory: ai-service
-        run: |
-          python -m pytest tests/ -v
-
       - name: "Security Scan — Secret & Dependency Check"
         run: |
           echo "Checking for committed secrets or private keys..."

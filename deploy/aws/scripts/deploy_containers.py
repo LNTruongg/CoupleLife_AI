@@ -50,7 +50,7 @@ def deploy_ai_service():
     print("\n=== [1/2] Deploying AI Service on i-07ca8ca1e7eb4be99 ===")
     inst = "i-07ca8ca1e7eb4be99"
     cmds = [
-        "aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com",
+        "aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com",
         "mkdir -p /etc/couplelife",
         "SECRETS_JSON=$(aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id couplelife/production/ai-service --query SecretString --output text)",
         "echo \"PORT=8000\" > /etc/couplelife/ai-service.env",
@@ -62,10 +62,10 @@ def deploy_ai_service():
         "echo \"GROQ_API_KEY=$(echo \"$SECRETS_JSON\" | jq -r .GROQ_API_KEY)\" >> /etc/couplelife/ai-service.env",
         "echo \"GROQ_MODEL=openai/gpt-oss-20b\" >> /etc/couplelife/ai-service.env",
         "chmod 600 /etc/couplelife/ai-service.env",
-        "docker pull 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-ai-service:latest",
+        "docker pull YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-ai-service:latest",
         "docker stop couplelife-ai-service || true",
         "docker rm couplelife-ai-service || true",
-        "docker run -d --name couplelife-ai-service --restart always --env-file /etc/couplelife/ai-service.env -p 8000:8000 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-ai-service:latest",
+        "docker run -d --name couplelife-ai-service --restart always --env-file /etc/couplelife/ai-service.env -p 8000:8000 YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-ai-service:latest",
         "sleep 5",
         "curl -f http://localhost:8000/health && echo AI_SERVICE_HEALTH_OK"
     ]
@@ -75,7 +75,7 @@ def deploy_backend():
     print("\n=== [2/2] Deploying Backend on i-0947903704062f072 ===")
     inst = "i-0947903704062f072"
     cmds = [
-        "aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com",
+        "aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com",
         "mkdir -p /etc/couplelife",
         "SECRETS_JSON=$(aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id couplelife/production/backend --query SecretString --output text)",
         "echo \"PORT=8080\" > /etc/couplelife/backend.env",
@@ -90,15 +90,15 @@ def deploy_backend():
         "echo \"ENABLE_LOCAL_ITINERARY_REFINE_PROXY=true\" >> /etc/couplelife/backend.env",
         "echo \"CORS_ORIGINS=$(echo \"$SECRETS_JSON\" | jq -r .CORS_ORIGINS)\" >> /etc/couplelife/backend.env",
         "chmod 600 /etc/couplelife/backend.env",
-        "docker pull 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest",
+        "docker pull YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest",
         "echo '=== Running Alembic Migration on RDS PostgreSQL ==='",
-        "docker run --rm --env-file /etc/couplelife/backend.env 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest alembic upgrade head",
+        "docker run --rm --env-file /etc/couplelife/backend.env YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest alembic upgrade head",
         "echo '=== Seeding 3,072 Places into PostgreSQL ==='",
-        "docker run --rm --env-file /etc/couplelife/backend.env 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest python scripts/seed_places.py",
+        "docker run --rm --env-file /etc/couplelife/backend.env YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest python scripts/seed_places.py",
         "echo '=== Starting Backend Gateway Container ==='",
         "docker stop couplelife-backend || true",
         "docker rm couplelife-backend || true",
-        "docker run -d --name couplelife-backend --restart always --env-file /etc/couplelife/backend.env -p 8080:8080 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest",
+        "docker run -d --name couplelife-backend --restart always --env-file /etc/couplelife/backend.env -p 8080:8080 YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest",
         "sleep 5",
         "curl -f http://localhost:8080/api/v1/health && echo BACKEND_HEALTH_OK"
     ]

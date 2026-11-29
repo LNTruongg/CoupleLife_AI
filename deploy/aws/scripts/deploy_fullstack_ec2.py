@@ -48,15 +48,15 @@ def run_ssm(instance_id, commands, timeout=180):
 if __name__ == "__main__":
     inst = "i-0947903704062f072"
     cmds = [
-        "aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com",
-        "docker pull 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-frontend:latest",
+        "aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com",
+        "docker pull YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-frontend:latest",
         "docker stop couplelife-backend frontend backend || true",
         "docker rm couplelife-backend frontend backend || true",
         "docker network create couplelife-net || true",
         "echo 'Starting backend container on network couplelife-net...'",
-        "docker run -d --name backend --network couplelife-net --restart always --env-file /etc/couplelife/backend.env 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest",
+        "docker run -d --name backend --network couplelife-net --restart always --env-file /etc/couplelife/backend.env YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest",
         "echo 'Starting frontend Nginx container on port 8080...'",
-        "docker run -d --name frontend --network couplelife-net --restart always -p 8080:80 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-frontend:latest",
+        "docker run -d --name frontend --network couplelife-net --restart always -p 8080:80 YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-frontend:latest",
         "sleep 5",
         "docker ps",
         "echo 'Checking health endpoint...'",

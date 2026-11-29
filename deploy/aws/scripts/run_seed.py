@@ -51,7 +51,7 @@ if __name__ == "__main__":
         "mkdir -p /data/seeds",
         "cp /tmp/places_seed.json/places_seed.json /data/seeds/places_seed.json || aws s3 cp s3://couplelifeai-frontend-2ded3422/seeds/places_seed.json /data/seeds/places_seed.json",
         "ls -lh /data/seeds/places_seed.json",
-        "docker run --rm -v /data/seeds/places_seed.json:/tmp/places.json --env-file /etc/couplelife/backend.env 666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest python scripts/seed_places.py --seed-file /tmp/places.json",
+        "docker run --rm -v /data/seeds/places_seed.json:/tmp/places.json --env-file /etc/couplelife/backend.env YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest python scripts/seed_places.py --seed-file /tmp/places.json",
         "docker restart couplelife-backend",
         "sleep 5",
         "curl -f http://localhost:8080/api/v1/health && echo VERIFIED_HEALTH"

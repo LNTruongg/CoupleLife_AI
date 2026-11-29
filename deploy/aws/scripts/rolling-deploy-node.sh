@@ -3,7 +3,8 @@ set -euo pipefail
 
 IMAGE_TAG="${1:-}"
 PREV_TAG="${2:-}"
-ECR_REGISTRY="762948750428.dkr.ecr.ap-southeast-1.amazonaws.com"
+AWS_ACCOUNT_ID="${AWS_ACCOUNT_ID:-$(aws sts get-caller-identity --query Account --output text 2>/dev/null || echo "YOUR_AWS_ACCOUNT_ID")}"
+ECR_REGISTRY="${ECR_REGISTRY:-${AWS_ACCOUNT_ID}.dkr.ecr.ap-southeast-1.amazonaws.com}"
 
 if [ -z "$IMAGE_TAG" ]; then
   echo "Error: IMAGE_TAG is required as first argument." >&2

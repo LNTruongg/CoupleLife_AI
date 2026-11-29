@@ -94,3 +94,8 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
+
+# Terraform Plan & Sensitive Binary Artifacts
+*.tfplan
+tfplan
+deploy/aws/terraform/tfplan

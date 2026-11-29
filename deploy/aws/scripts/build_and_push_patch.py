@@ -34,21 +34,21 @@ print("Frontend built successfully!")
 print("=== [4/4] Pushing Docker Images to AWS ECR ===")
 subprocess.run([
     "docker", "tag", "couple-assistant-main-backend:latest",
-    "666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest"
+    "YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest"
 ], check=True)
 subprocess.run([
     "docker", "tag", "couple-assistant-main-frontend:latest",
-    "666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-frontend:latest"
+    "YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-frontend:latest"
 ], check=True)
 
 print("Pushing backend to ECR...")
 subprocess.run([
-    "docker", "push", "666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest"
+    "docker", "push", "YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:latest"
 ], check=True)
 
 print("Pushing frontend to ECR...")
 subprocess.run([
-    "docker", "push", "666809320142.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-frontend:latest"
+    "docker", "push", "YOUR_AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-frontend:latest"
 ], check=True)
 
 print("=== BUILD AND PUSH COMPLETE! ===")

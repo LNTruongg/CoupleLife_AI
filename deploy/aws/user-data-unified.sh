@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # EC2 User Data — Unified Backend & AI Service Co-located Host
-# Target: AWS Account 762948750428 (ap-southeast-1)
+# Target: AWS Deployment (ap-southeast-1)
 # Instances: t3.small under Auto Scaling Group (ASG 2/2/2)
 # ==============================================================================
 set -euo pipefail
@@ -34,7 +34,7 @@ docker network create couplelife-net || true
 
 echo "=== [5/7] Retrieve Secrets from AWS Secrets Manager ==="
 AWS_REGION="ap-southeast-1"
-ACCOUNT_ID="762948750428"
+ACCOUNT_ID="${AWS_ACCOUNT_ID:-$(aws sts get-caller-identity --query Account --output text 2>/dev/null || echo "YOUR_AWS_ACCOUNT_ID")}"
 ECR_REGISTRY="${ACCOUNT_ID}.dkr.ecr.ap-southeast-1.amazonaws.com"
 # Dynamically fetch latest deployed image tag from SSM parameter store (synced by CI/CD); fallback to default
 IMAGE_TAG=$(aws ssm get-parameter --region "$AWS_REGION" --name "/couplelife/production/image-tag" --query "Parameter.Value" --output text 2>/dev/null || echo "${IMAGE_TAG:-f4ab56c}")

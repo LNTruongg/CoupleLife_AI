@@ -8,10 +8,10 @@ set -euo pipefail
 
 AWS_REGION="ap-southeast-1"
 RDS_ENDPOINT="couplelife-db.cdi0omi0keio.ap-southeast-1.rds.amazonaws.com"
-RDS_MASTER_SECRET_ID="arn:aws:secretsmanager:ap-southeast-1:762948750428:secret:rds!db-master-credentials"
+RDS_MASTER_SECRET_ID="${RDS_MASTER_SECRET_ID:-arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:rds!db-master-credentials}"
 BACKEND_SECRET_ID="couplelife/production/backend"
 IMAGE_TAG="f4ab56c"
-BACKEND_IMAGE="762948750428.dkr.ecr.ap-southeast-1.amazonaws.com/couplelife-backend:${IMAGE_TAG}"
+BACKEND_IMAGE="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/couplelife-backend:${IMAGE_TAG}"
 
 echo "=== [1/4] Retrieving Master Credentials dynamically from Secrets Manager ==="
 RDS_SECRET_JSON=$(aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$RDS_MASTER_SECRET_ID" --query SecretString --output text)

@@ -1,7 +1,7 @@
 # AWS Operations Runbook — CoupleLife AI (Couple Assistant)
 
 **Region:** `ap-southeast-1` (Singapore)  
-**Target AWS Account:** `666809320142`  
+**Target AWS Account:** `YOUR_AWS_ACCOUNT_ID`  
 **Purpose:** Day-to-day operations, financial governance, remote maintenance, and troubleshooting.
 
 ---

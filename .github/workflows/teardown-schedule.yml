@@ -1,9 +1,11 @@
-name: "AWS 14-Day Lifecycle & Automated Teardown"
+# ==============================================================================
+# AWS 14-Day Lifecycle & Automated Teardown (Reference Workflow)
+# NOTE: Automated daily cron schedules are disabled in this public repository.
+# This workflow is provided for architectural reference and educational documentation.
+# ==============================================================================
+name: "AWS 14-Day Lifecycle & Automated Teardown (Reference Only)"
 
 on:
-  schedule:
-    # Runs daily at 00:00 UTC (07:00 ICT)
-    - cron: '0 0 * * *'
   workflow_dispatch:
     inputs:
       action:
@@ -30,7 +32,7 @@ env:
   AWS_REGION: ap-southeast-1
   DEPLOYMENT_START_DATE: "2026-11-26"
   EXPIRATION_DATE: "2026-12-10"
-  IAM_ROLE_ARN: "arn:aws:iam::762948750428:role/couplelife-github-actions-role"
+  IAM_ROLE_ARN: "${{ secrets.AWS_TEARDOWN_ROLE_ARN || 'arn:aws:iam::<YOUR_AWS_ACCOUNT_ID>:role/couplelife-github-actions-role' }}"
 
 jobs:
   lifecycle_monitor:

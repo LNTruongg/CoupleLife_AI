@@ -23,7 +23,7 @@ CoupleLife AI is designed and developed by:
 | :--- | :--- |
 | Website | [CoupleLife AI](https://d2e5dd7odfq09h.cloudfront.net/) |
 | Demo Video | [YouTube](https://youtu.be/PHCZ3AdHt4U) |
-| Source Code | [GitHub Repository](https://github.com/LNTruongg/CoupleLife-AI) |
+| Source Code | [GitHub Repository](https://github.com/LNTruongg/CoupleLife-AI-Public) |
 | Cost Estimate | [AWS Pricing Calculator](https://calculator.aws/#/estimate?id=01ec0aee30504f4a008d08d0db765ffb13d06485) |
 
 ## Key Features
@@ -222,8 +222,8 @@ CoupleLife-AI/
 ### Clone the Repository
 
 ```bash
-git clone https://github.com/LNTruongg/CoupleLife-AI.git
-cd CoupleLife-AI
+git clone https://github.com/LNTruongg/CoupleLife-AI-Public.git
+cd CoupleLife-AI-Public
 ```
 
 Access to the GitHub repository is required.

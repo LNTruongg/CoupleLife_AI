@@ -1,33 +1,45 @@
 
 # CoupleLife AI
 
-CoupleLife AI là nền tảng gợi ý địa điểm và lập lịch trình hẹn hò dành cho các cặp đôi tại TP. Hồ Chí Minh. Ứng dụng kết hợp dữ liệu địa điểm, tìm kiếm ngữ nghĩa, thuật toán đề xuất và tối ưu tuyến đường để hỗ trợ người dùng xây dựng lịch trình phù hợp với sở thích, thời gian và ngân sách.
+CoupleLife AI is a platform for location recommendations and date planning for couples in Ho Chi Minh City. It combines location data, semantic search, recommendation algorithms, and route optimization to help users build itineraries that suit their preferences, schedules, and budgets.
 
-Hệ thống được phát triển theo kiến trúc Full-stack và triển khai trên AWS tại Region Singapore (ap-southeast-1).
+The system is built as a full-stack application and deployed on AWS in the Singapore Region (ap-southeast-1).
 
-## Liên kết dự án
+## Authors
 
-| Hạng mục | Đường dẫn |
+CoupleLife AI is designed and developed by:
+
+| Full Name | Email |
+| :--- | :--- |
+| **Lê Nhật Trường** | lenhattruongbt71@gmail.com |
+| **Trần Thành Phú** | thanhphutv0@gmail.com |
+| **Hoàng Trọng Đàn** | [email] |
+| **Dương Ngọc Hân** | dngochan89@gmail.com |
+| **Võ Kim Đắc** | vokindac@gmail.com |
+
+## Project Links
+
+| Item | Link |
 | :--- | :--- |
 | Website | [CoupleLife AI](https://d2e5dd7odfq09h.cloudfront.net/) |
-| Video giới thiệu | [YouTube](https://youtu.be/PHCZ3AdHt4U) |
-| Mã nguồn | [GitHub Repository](https://github.com/LNTruongg/CoupleLife-AI) |
-| Dự toán chi phí | [AWS Pricing Calculator](https://calculator.aws/#/estimate?id=01ec0aee30504f4a008d08d0db765ffb13d06485) |
+| Demo Video | [YouTube](https://youtu.be/PHCZ3AdHt4U) |
+| Source Code | [GitHub Repository](https://github.com/LNTruongg/CoupleLife-AI) |
+| Cost Estimate | [AWS Pricing Calculator](https://calculator.aws/#/estimate?id=01ec0aee30504f4a008d08d0db765ffb13d06485) |
 
-## Tính năng chính
+## Key Features
 
-- **Khám phá địa điểm:** Tìm kiếm quán ăn, quán cà phê và các địa điểm vui chơi theo nhu cầu người dùng.
-- **Đề xuất thông minh:** Kết hợp tìm kiếm ngữ nghĩa và các tiêu chí như sở thích, khoảng cách, chi phí để xếp hạng địa điểm.
-- **Tìm kiếm theo tuyến đường:** Khám phá các địa điểm nằm dọc đường đi giữa điểm xuất phát và điểm đến.
-- **Lập lịch trình hẹn hò:** Lựa chọn, thêm, xóa và sắp xếp các điểm dừng trên bản đồ.
-- **Tối ưu lịch trình:** Tính toán khoảng cách, thời gian di chuyển, ngân sách và các ràng buộc về giờ hoạt động.
-- **Trợ lý AI:** Hỗ trợ đề xuất địa điểm và điều chỉnh lịch trình theo nhu cầu người dùng.
-- **Tarot tích hợp AI:** Giải thích ý nghĩa các lá bài Tarot và đưa ra những góc nhìn tham khảo về tình yêu, các mối quan hệ và cuộc sống.
-- **Quản lý tài khoản:** Đăng ký, đăng nhập, lưu lịch trình và khôi phục mật khẩu bằng email OTP.
+- **Location Discovery:** Find restaurants, cafés, and recreational venues based on user needs.
+- **Smart Recommendations:** Combine semantic search with criteria such as preferences, distance, and cost to rank locations.
+- **Route-Based Search:** Discover locations along the route between the starting point and destination.
+- **Date Itinerary Planning:** Select, add, remove, and reorder stops on the map.
+- **Itinerary Optimization:** Calculate distances and travel times while accounting for budget and opening-hour constraints.
+- **AI Assistant:** Help users find suitable locations and refine itineraries based on their needs.
+- **AI-Powered Tarot:** Interpret Tarot card meanings and offer reflective insights into love, relationships, and everyday life.
+- **Account Management:** Register, log in, save itineraries, and recover passwords using email OTP.
 
-## Công nghệ sử dụng
+## Technology Stack
 
-| Thành phần | Công nghệ |
+| Component | Technology |
 | :--- | :--- |
 | Frontend | React, TypeScript, Vite, Tailwind CSS |
 | UI & Animation | Lucide Icons, Framer Motion, GSAP |
@@ -57,9 +69,9 @@ Hệ thống được phát triển theo kiến trúc Full-stack và triển kha
 | Cloud Infrastructure | Amazon Web Services (AWS) |
 | Version Control | Git, GitHub |
 
-## Kiến trúc hệ thống
+## System Architecture
 
-Ứng dụng gồm ba thành phần chính: Frontend, Backend và AI Service.
+The application consists of three main components: the frontend, backend, and AI service.
 
 ```text
 Frontend (React + TypeScript)
@@ -78,13 +90,13 @@ AI Service (FastAPI)
      +---- OSRM
 ```
 
-- **Frontend:** Xử lý giao diện, bản đồ, tìm kiếm địa điểm và tương tác với người dùng.
-- **Backend:** Quản lý tài khoản, xác thực, dữ liệu địa điểm, lịch trình và kết nối cơ sở dữ liệu.
-- **AI Service:** Xử lý tìm kiếm ngữ nghĩa, xếp hạng địa điểm, tối ưu lịch trình và tích hợp các dịch vụ AI.
+- **Frontend:** Handles the user interface, maps, location search, and user interactions.
+- **Backend:** Manages accounts, authentication, location data, itineraries, and database connections.
+- **AI Service:** Handles semantic search, location ranking, itinerary optimization, and integration with AI services.
 
-## Kiến trúc triển khai AWS
+## AWS Deployment Architecture
 
-Hệ thống được triển khai trên hai Availability Zones nhằm nâng cao tính sẵn sàng và hạn chế gián đoạn khi một máy chủ gặp sự cố.
+The system is deployed across two Availability Zones to improve availability and minimize disruption if a server fails.
 
 ```text
                          Users
@@ -108,56 +120,56 @@ Hệ thống được triển khai trên hai Availability Zones nhằm nâng cao
                                Multi-AZ
 ```
 
-### Các dịch vụ AWS
+### AWS Services
 
-| Dịch vụ | Vai trò |
+| Service | Role |
 | :--- | :--- |
-| Amazon VPC | Tổ chức mạng riêng với 6 subnet trên 2 Availability Zones |
-| Internet Gateway | Kết nối các tài nguyên public với Internet |
-| NAT Gateway | Cho phép các EC2 trong private subnet truy cập dịch vụ bên ngoài |
-| Amazon EC2 | Chạy Backend và AI Service bằng Docker |
-| Auto Scaling Group | Duy trì số lượng EC2 phục vụ ứng dụng |
-| Application Load Balancer | Phân phối lưu lượng và kiểm tra trạng thái máy chủ |
-| Amazon RDS | Lưu trữ dữ liệu PostgreSQL với cấu hình Multi-AZ |
-| Amazon S3 | Lưu trữ các tệp Frontend |
-| Amazon CloudFront | Phân phối nội dung và cung cấp truy cập HTTPS |
-| AWS WAF | Bảo vệ ứng dụng trước các yêu cầu truy cập bất thường |
-| Amazon ECR | Lưu trữ Docker images |
-| AWS IAM | Quản lý quyền truy cập và xác thực GitHub Actions bằng OIDC |
-| AWS Secrets Manager | Quản lý thông tin cấu hình nhạy cảm |
-| AWS Systems Manager | Quản lý và triển khai ứng dụng trên EC2 |
-| Amazon CloudWatch | Theo dõi tài nguyên và trạng thái hệ thống |
-| Amazon SNS | Hỗ trợ gửi thông báo cảnh báo |
-| AWS CloudTrail | Theo dõi hoạt động API trên AWS |
-| AWS Budgets | Theo dõi chi phí và thiết lập cảnh báo ngân sách |
+| Amazon VPC | Provides a private network with six subnets across two Availability Zones |
+| Internet Gateway | Connects public resources to the internet |
+| NAT Gateway | Allows EC2 instances in private subnets to access external services |
+| Amazon EC2 | Runs the backend and AI service in Docker containers |
+| Auto Scaling Group | Maintains the required number of EC2 instances for the application |
+| Application Load Balancer | Distributes traffic and checks server health |
+| Amazon RDS | Stores PostgreSQL data in a Multi-AZ configuration |
+| Amazon S3 | Stores frontend files |
+| Amazon CloudFront | Delivers content and provides HTTPS access |
+| AWS WAF | Protects the application from abnormal requests |
+| Amazon ECR | Stores Docker images |
+| AWS IAM | Manages access permissions and authenticates GitHub Actions through OIDC |
+| AWS Secrets Manager | Manages sensitive configuration information |
+| AWS Systems Manager | Manages and deploys the application on EC2 instances |
+| Amazon CloudWatch | Monitors resources and system health |
+| Amazon SNS | Supports alert notifications |
+| AWS CloudTrail | Tracks AWS API activity |
+| AWS Budgets | Tracks costs and configures budget alerts |
 
-### Thiết kế mạng
+### Network Design
 
-- 1 VPC với CIDR 10.0.0.0/16.
-- 2 Availability Zones tại Region Singapore.
-- 2 Public Subnets dành cho ALB và NAT Gateway.
-- 2 Private Application Subnets dành cho EC2.
-- 2 Private Database Subnets dành cho RDS.
-- 2 NAT Gateway, mỗi Availability Zone sử dụng một NAT Gateway.
-- S3 Gateway Endpoint hỗ trợ truy cập Amazon S3 từ private subnet.
-- Security Groups kiểm soát lưu lượng giữa các thành phần.
+- 1 VPC with CIDR 10.0.0.0/16.
+- 2 Availability Zones in the Singapore Region.
+- 2 public subnets for the ALB and NAT Gateways.
+- 2 private application subnets for EC2 instances.
+- 2 private database subnets for RDS.
+- 2 NAT Gateways, one in each Availability Zone.
+- An S3 Gateway Endpoint provides access to Amazon S3 from private subnets.
+- Security Groups control traffic between components.
 
-### Triển khai ứng dụng
+### Application Deployment
 
-Mỗi EC2 chạy hai Docker containers:
+Each EC2 instance runs two Docker containers:
 
 | Container | Port |
 | :--- | :--- |
 | Backend | 8080 |
 | AI Service | 8000 |
 
-Application Load Balancer chuyển tiếp các yêu cầu API đến Backend. Backend giao tiếp với AI Service thông qua mạng Docker nội bộ và kết nối đến Amazon RDS PostgreSQL.
+The Application Load Balancer forwards API requests to the backend. The backend communicates with the AI service over an internal Docker network and connects to Amazon RDS PostgreSQL.
 
-Frontend được build thành các tệp tĩnh, lưu trữ trên private S3 bucket và phân phối thông qua CloudFront bằng Origin Access Control (OAC).
+The frontend is built into static files, stored in a private S3 bucket, and delivered through CloudFront using Origin Access Control (OAC).
 
 ## CI/CD
 
-Quy trình kiểm thử và triển khai được tự động hóa bằng GitHub Actions.
+Testing and deployment are automated through GitHub Actions.
 
 ```text
 GitHub Repository
@@ -180,43 +192,43 @@ AWS IAM OIDC Authentication
         +---- Health Check
 ```
 
-Quy trình sử dụng IAM OIDC để xác thực với AWS mà không cần lưu AWS Access Key dài hạn trong GitHub.
+The pipeline uses IAM OIDC to authenticate with AWS without storing long-term AWS access keys in GitHub.
 
-Backend và AI Service được cập nhật lần lượt trên các EC2. Hệ thống kiểm tra trạng thái ứng dụng sau khi triển khai và hỗ trợ rollback khi phiên bản mới gặp lỗi.
+The backend and AI service are updated sequentially across the EC2 instances. The system checks application health after deployment and supports rollback if the new version fails.
 
-## Cấu trúc mã nguồn
+## Repository Structure
 
 ```text
 CoupleLife-AI/
-├── frontend/           # Giao diện người dùng
-├── backend/            # Backend API và xử lý nghiệp vụ
+├── frontend/           # User interface
+├── backend/            # Backend API and business logic
 ├── ai-service/         # AI Recommendation Service
-├── deploy/             # Cấu hình và tài liệu triển khai
-├── scripts/            # Các script hỗ trợ
+├── deploy/             # Deployment configuration and documentation
+├── scripts/            # Utility scripts
 ├── .github/workflows/  # GitHub Actions workflows
 └── README.md
 ```
 
-## Cài đặt môi trường local
+## Local Development Setup
 
-### Yêu cầu
+### Prerequisites
 
-- Node.js và npm
+- Node.js and npm
 - Python 3.10+
 - PostgreSQL
 - Docker
 - Git
 
-### Clone repository
+### Clone the Repository
 
 ```bash
 git clone https://github.com/LNTruongg/CoupleLife-AI.git
 cd CoupleLife-AI
 ```
 
-Repository yêu cầu quyền truy cập GitHub.
+Access to the GitHub repository is required.
 
-### Khởi chạy Frontend
+### Run the Frontend
 
 ```bash
 cd frontend
@@ -224,115 +236,101 @@ npm install
 npm run dev
 ```
 
-Frontend mặc định sử dụng địa chỉ:
+The frontend runs at the following address by default:
 
 ```text
 http://localhost:5173
 ```
 
-### Khởi chạy AI Service
+### Run the AI Service
 
 ```bash
 cd ai-service
 python -m venv .venv
 ```
 
-Kích hoạt môi trường ảo trên Windows PowerShell:
+Activate the virtual environment in Windows PowerShell:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-Hoặc trên Linux/macOS:
+Or on Linux/macOS:
 
 ```bash
 source .venv/bin/activate
 ```
 
-Cài đặt các thư viện cần thiết:
+Install the required dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Cấu hình các biến môi trường cho AI Service trước khi khởi chạy.
+Configure the AI service environment variables before starting the server.
 
 ```bash
 python -m uvicorn server:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-### Cấu hình Backend
+### Configure the Backend
 
-Backend yêu cầu kết nối PostgreSQL và cấu hình giao tiếp với AI Service.
+The backend requires a PostgreSQL connection and configuration for communication with the AI service.
 
-Trước khi khởi chạy, cần thiết lập các biến môi trường, kết nối cơ sở dữ liệu và thực hiện migration theo cấu hình trong thư mục backend.
+Before starting the backend, set the environment variables, establish the database connection, and run migrations according to the configuration in the backend directory.
 
-### Cổng dịch vụ mặc định
+### Default Service Ports
 
-| Dịch vụ | Địa chỉ |
+| Service | Address |
 | :--- | :--- |
 | Frontend | http://localhost:5173 |
 | Backend | http://localhost:8080 |
 | AI Service | http://127.0.0.1:8000 |
 | PostgreSQL | localhost:5432 |
 
-## Bảo mật
+## Security
 
-- Không lưu API keys, mật khẩu hoặc thông tin kết nối cơ sở dữ liệu trực tiếp trong mã nguồn.
-- Sử dụng biến môi trường khi phát triển local và AWS Secrets Manager khi triển khai production.
-- Backend và AI Service được triển khai trong private subnets.
-- S3 bucket không cho phép truy cập công khai trực tiếp.
-- Sử dụng CloudFront, AWS WAF và Security Groups để kiểm soát truy cập.
-- Sử dụng IAM OIDC cho quy trình CI/CD.
+- Do not store API keys, passwords, or database connection details directly in the source code.
+- Use environment variables for local development and AWS Secrets Manager for production deployments.
+- The backend and AI service are deployed in private subnets.
+- The S3 bucket does not allow direct public access.
+- Use CloudFront, AWS WAF, and Security Groups to control access.
+- Use IAM OIDC for the CI/CD pipeline.
 
-## Chi phí vận hành AWS
+## AWS Operating Costs
 
-Chi phí được ước tính bằng AWS Pricing Calculator dựa trên cấu hình triển khai hiện tại.
+Costs are estimated using AWS Pricing Calculator based on the current deployment configuration.
 
-| Hạng mục | Chi phí dự kiến |
+| Item | Estimated Cost |
 | :--- | ---: |
-| VPC, NAT Gateway và Public IPv4 | $101.32/tháng |
-| Amazon RDS | $46.40/tháng |
-| Amazon EC2 và EBS | $42.38/tháng |
-| Application Load Balancer | $24.24/tháng |
-| AWS WAF | $7.60/tháng |
-| Các dịch vụ khác | $3.83/tháng |
-| **Tổng chi phí hàng tháng** | **$223.77** |
-| **Chi phí dự kiến trong 14 ngày** | **Khoảng $103** |
+| VPC, NAT Gateway, and Public IPv4 | $101.32/month |
+| Amazon RDS | $46.40/month |
+| Amazon EC2 and EBS | $42.38/month |
+| Application Load Balancer | $24.24/month |
+| AWS WAF | $7.60/month |
+| Other services | $3.83/month |
+| **Total Monthly Cost** | **$223.77** |
+| **Estimated Cost for 14 Days** | **Approximately $103** |
 
-Chi phí thực tế phụ thuộc vào thời gian vận hành, lưu lượng truy cập và mức sử dụng tài nguyên.
+Actual costs depend on operating time, traffic, and resource usage.
 
-[Chi tiết dự toán trên AWS Pricing Calculator](https://calculator.aws/#/estimate?id=01ec0aee30504f4a008d08d0db765ffb13d06485)
+[View the detailed estimate on AWS Pricing Calculator](https://calculator.aws/#/estimate?id=01ec0aee30504f4a008d08d0db765ffb13d06485)
 
-## Định hướng phát triển
+## Future Enhancements
 
-- Lập lịch trình và chia sẻ kế hoạch giữa hai người.
-- Tích hợp thông báo nhắc lịch hẹn.
-- Điều chỉnh lịch trình dựa trên thời tiết và giao thông.
-- Mở rộng dữ liệu địa điểm sang các thành phố khác.
-- Nâng cao chất lượng đề xuất và thuật toán tối ưu lịch trình.
-- Nghiên cứu tích hợp Amazon Bedrock.
-- Sử dụng Amazon Route 53 và AWS Certificate Manager cho tên miền riêng.
-- Nghiên cứu Amazon SQS, ElastiCache và ECS Fargate.
-- Nâng cao khả năng bảo mật và tối ưu chi phí vận hành.
-
-## Authors
-
-CoupleLife AI is designed and developed by:
-
-| Full Name | Email |
-| :--- | :--- |
-| Trần Thành Phú | thanhphutv0@gmail.com |
-| Lê Nhật Trường | lenhattruongbt71@gmail.com |
-| Hoàng Trọng Đàn | [email] |
-| Dương Ngọc Hân | dngochan89@gmail.com |
-| Võ Kim Đắc | vokindac@gmail.com |
+- Collaborative itinerary planning and sharing between two users.
+- Integrate date reminders.
+- Adjust itineraries based on weather and traffic conditions.
+- Expand location datasets to other cities.
+- Improve recommendation quality and itinerary optimization algorithms.
+- Explore integration with Amazon Bedrock.
+- Use Amazon Route 53 and AWS Certificate Manager for a custom domain.
+- Explore Amazon SQS, ElastiCache, and ECS Fargate.
+- Strengthen security and optimize operating costs.
 
 ## Copyright
 
 Copyright © 2026 CoupleLife AI.
 
 Copyright belongs to the authors listed above.
-All rights reserved.
-
 All rights reserved.

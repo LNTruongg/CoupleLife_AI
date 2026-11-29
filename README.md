@@ -13,7 +13,7 @@ CoupleLife AI is designed and developed by:
 | :--- | :--- |
 | **Lê Nhật Trường** | lenhattruongbt71@gmail.com |
 | **Trần Thành Phú** | thanhphutv0@gmail.com |
-| **Hoàng Trọng Đàn** | [email] |
+| **Hoàng Trọng Đàn** | hoangdan210705@gmail.com |
 | **Dương Ngọc Hân** | dngochan89@gmail.com |
 | **Võ Kim Đắc** | vokindac@gmail.com |
 

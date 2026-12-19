@@ -7,7 +7,7 @@ The system is built as a full-stack application and deployed on AWS in the Singa
 
 ## 🎬 Project Demo
 
-[![Watch Demo Video](https://img.youtube.com/vi/PHCZ3AdHt4U/0.jpg)](https://www.youtube.com/watch?v=PHCZ3AdHt4U)
+[![YouTube Demo](https://img.shields.io/badge/YouTube-Watch%20Demo-red?style=for-the-badge&logo=youtube)](https://www.youtube.com/watch?v=PHCZ3AdHt4U)
 
 ## Authors
 

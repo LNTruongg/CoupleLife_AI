@@ -5,6 +5,10 @@ CoupleLife AI is a platform for location recommendations and date planning for c
 
 The system is built as a full-stack application and deployed on AWS in the Singapore Region (ap-southeast-1).
 
+## 🎬 Project Demo
+
+[![Watch Demo Video](https://img.youtube.com/vi/PHCZ3AdHt4U/0.jpg)](https://www.youtube.com/watch?v=PHCZ3AdHt4U)
+
 ## Authors
 
 CoupleLife AI is designed and developed by:
